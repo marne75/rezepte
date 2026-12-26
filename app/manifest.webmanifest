@@ -1,0 +1,22 @@
+{
+  "name": "Rezeptwerkstatt",
+  "short_name": "Rezepte",
+  "description": "Deine Rezeptsammlung für den Bosch Cookit",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f2",
+  "theme_color": "#f3f6f2",
+  "icons": [
+    { "src": "symbol-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "symbol-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "symbol-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,905 @@
+import {
+  button,
+  confirmDialog,
+  dialog,
+  h,
+  icon,
+  iconButton,
+  notice,
+} from "./dom.js";
+import { asCopy, synchronize } from "./abgleich.js";
+import { exampleRecipe } from "./beispiel.js";
+import { editor } from "./bearbeiten.js";
+import { settingsView } from "./einstellungen.js";
+import { createGitHub } from "./github.js";
+import {
+  categories,
+  deviceIssues,
+  formatMinutes,
+  formatSeconds,
+  groupIngredients,
+  matches,
+  newId,
+  publishIssues,
+  safeLink,
+} from "./modell.js";
+import { createStore, openDatabase } from "./speicher.js";
+import {
+  pageUrl,
+  publish,
+  siteFor,
+  unpublish,
+  waitUntilLive,
+} from "./veroeffentlichen.js";
+import { fingerprint } from "./webseite.js";
+
+const view = document.getElementById("ansicht");
+const app = {
+  store: null,
+  connection: null,
+  sync: { state: "aus", message: "" },
+  site: () =>
+    app.connection
+      ? siteFor(app.connection.owner, app.connection.publicRepo)
+      : null,
+  go(hash) {
+    location.hash = hash;
+  },
+  render,
+  scheduleSync,
+  syncNow,
+  setConnection,
+};
+
+// ---------- Fotos ----------
+const photoUrls = new Map();
+export async function photoUrl(id) {
+  if (!id) return null;
+  if (!photoUrls.has(id)) {
+    const blob = await app.store.photo(id);
+    if (!blob) return null;
+    photoUrls.set(id, URL.createObjectURL(blob));
+  }
+  return photoUrls.get(id);
+}
+app.photoUrl = photoUrl;
+
+function picture(recipe, className) {
+  const box = h("div", {
+    class: `${className} bild ton-${categories.indexOf(recipe.category)}`,
+  });
+  const initial = (recipe.title.trim()[0] ?? "?").toUpperCase();
+  box.append(h("span", { class: "initiale", "aria-hidden": "true" }, initial));
+  photoUrl(recipe.photoId).then((url) => {
+    if (url) box.replaceChildren(h("img", { src: url, alt: "" }));
+  });
+  return box;
+}
+
+// ---------- Abgleich ----------
+async function setConnection(connection) {
+  const before = app.connection;
+  app.connection = connection;
+  if (connection) await app.store.setValue("verbindung", connection);
+  else await app.store.removeValue("verbindung");
+  const target = (value) => value && `${value.owner}/${value.privateRepo}`;
+  const previous = await app.store.value("abgleichsziel");
+  if (connection?.privateRepo && target(connection) !== previous) {
+    await app.store.resetSync();
+    await app.store.setValue("abgleichsziel", target(connection));
+  }
+  if (before !== connection) setSync("aus");
+}
+
+function setSync(state, message = "") {
+  app.sync = { state, message };
+  const old = document.querySelector(".abgleich");
+  if (old) old.replaceWith(syncBadge());
+}
+const syncLabels = {
+  aus: "Nur auf diesem Gerät",
+  laeuft: "Gleicht ab …",
+  fertig: "Abgeglichen",
+  offline: "Offline, wird später abgeglichen",
+  fehler: "Abgleich klappt nicht",
+};
+function syncBadge() {
+  const { state, message } = app.sync;
+  return h(
+    "button",
+    {
+      type: "button",
+      class: `abgleich ist-${state}`,
+      title: message,
+      onclick: () => {
+        if (!app.connection?.privateRepo || state === "fehler")
+          app.go("#/einstellungen");
+        else syncNow();
+      },
+    },
+    icon("cloud"),
+    syncLabels[state],
+  );
+}
+
+let syncTimer;
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 1500);
+}
+let syncing = null;
+let syncAgain = false;
+function syncNow() {
+  if (!app.connection?.privateRepo) return Promise.resolve();
+  if (syncing) {
+    syncAgain = true;
+    return syncing;
+  }
+  syncing = runSync().finally(() => {
+    syncing = null;
+    if (syncAgain) {
+      syncAgain = false;
+      scheduleSync();
+    }
+  });
+  return syncing;
+}
+async function runSync() {
+  const { token, owner, privateRepo } = app.connection;
+  setSync("laeuft");
+  try {
+    const work = () =>
+      synchronize(app.store, createGitHub(token), `${owner}/${privateRepo}`);
+    // Zwei offene Fenster sollen nicht gleichzeitig abgleichen.
+    const result = await (navigator.locks
+      ? navigator.locks.request("rezepte-abgleich", work)
+      : work());
+    if (result.unreadable.length)
+      setSync(
+        "fehler",
+        `${result.unreadable.length} Rezept(e) konnten nicht gelesen werden. Lade die App neu, falls du sie woanders schon aktualisiert hast.`,
+      );
+    else setSync("fertig");
+    if (result.copies)
+      notice(
+        "Ein Rezept wurde auf zwei Geräten geändert. Beide Fassungen sind da.",
+      );
+    // Beim Bearbeiten nie die Ansicht unter den Fingern austauschen.
+    if (result.received || result.copies) {
+      if (!isEditing()) render({ keepScroll: true });
+    }
+  } catch (error) {
+    if (error.status === 0 && !navigator.onLine) setSync("offline");
+    else setSync("fehler", error.message);
+  }
+}
+
+// ---------- Übersicht ----------
+const filter = { query: "", category: "" };
+
+async function homeView() {
+  const recipes = (await app.store.all())
+    .filter((entry) => !entry.purged && entry.recipe.deletedAt === null)
+    .map((entry) => entry.recipe)
+    .sort((a, b) => a.title.localeCompare(b.title, "de"));
+  const header = h(
+    "header",
+    { class: "kopf" },
+    h("h1", {}, "Rezeptwerkstatt"),
+    h(
+      "div",
+      { class: "kopf-rechts" },
+      syncBadge(),
+      iconButton("Einstellungen", "gear", () => app.go("#/einstellungen")),
+    ),
+  );
+  if (!recipes.length) return [header, emptyState()];
+
+  const used = categories.filter((name) =>
+    recipes.some((recipe) => recipe.category === name),
+  );
+  if (filter.category !== "favoriten" && !used.includes(filter.category))
+    filter.category = "";
+  const grid = h("ul", { class: "karten" });
+  const count = h("p", { class: "anzahl", role: "status" });
+  const show = () => {
+    const found = recipes.filter(
+      (recipe) =>
+        matches(recipe, filter.query) &&
+        (!filter.category ||
+          (filter.category === "favoriten"
+            ? recipe.favorite
+            : recipe.category === filter.category)),
+    );
+    count.textContent = found.length
+      ? `${found.length} ${found.length === 1 ? "Rezept" : "Rezepte"}`
+      : "Nichts gefunden. Suche nach einem Namen oder einer Zutat.";
+    grid.replaceChildren(...found.map(card));
+  };
+  const chips = h("div", {
+    class: "chips",
+    role: "group",
+    "aria-label": "Kategorie",
+  });
+  const showChips = () =>
+    chips.replaceChildren(
+      ...[
+        ["", "Alle"],
+        ...(recipes.some((recipe) => recipe.favorite)
+          ? [["favoriten", "Favoriten"]]
+          : []),
+        ...used.map((name) => [name, name]),
+      ].map(([value, label]) =>
+        h(
+          "button",
+          {
+            type: "button",
+            "aria-pressed": String(filter.category === value),
+            onclick: () => {
+              filter.category = value;
+              showChips();
+              show();
+            },
+          },
+          label,
+        ),
+      ),
+    );
+  showChips();
+  show();
+  return [
+    header,
+    h(
+      "div",
+      { class: "werkzeugleiste" },
+      h(
+        "label",
+        { class: "suche" },
+        icon("search"),
+        h("input", {
+          type: "search",
+          placeholder: "Name oder Zutat suchen",
+          "aria-label": "Rezepte suchen",
+          value: filter.query,
+          oninput: (event) => {
+            filter.query = event.target.value;
+            show();
+          },
+        }),
+      ),
+      button("Neues Rezept", () => app.go("#/neu"), {
+        kind: "haupt neu",
+        symbol: "plus",
+      }),
+    ),
+    chips,
+    count,
+    grid,
+  ];
+}
+
+const totalMinutes = (recipe) =>
+  (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
+
+function card(recipe) {
+  const minutes = totalMinutes(recipe);
+  return h(
+    "li",
+    {},
+    h(
+      "a",
+      { class: "karte", href: `#/rezept/${recipe.id}` },
+      picture(recipe, "kartenbild"),
+      h(
+        "div",
+        { class: "kartentext" },
+        h("h2", {}, recipe.title),
+        h(
+          "p",
+          {},
+          [recipe.category, minutes && formatMinutes(minutes)]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+        h(
+          "p",
+          { class: "marken" },
+          recipe.favorite && h("span", {}, icon("heart"), "Favorit"),
+          recipe.published && h("span", {}, icon("check"), "Für Bosch online"),
+        ),
+      ),
+    ),
+  );
+}
+
+function emptyState() {
+  return h(
+    "section",
+    { class: "leer" },
+    h("h2", {}, "Hier wächst deine Sammlung"),
+    h(
+      "p",
+      {},
+      "Lege ein Rezept an, ergänze die Cookit-Einstellungen und lade es hoch, wenn du es in der Bosch-App haben möchtest.",
+    ),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      button("Erstes Rezept anlegen", () => app.go("#/neu"), {
+        kind: "haupt",
+        symbol: "plus",
+      }),
+      button("Beispiel hinzufügen", addExample),
+    ),
+    !app.connection &&
+      h(
+        "p",
+        { class: "hinweis" },
+        "Du nutzt die App schon auf einem anderen Gerät? ",
+        h("a", { href: "#/einstellungen" }, "Mit GitHub verbinden"),
+      ),
+  );
+}
+
+async function addExample() {
+  const photoId = newId();
+  const response = await fetch("beispiel.jpg");
+  if (response.ok) await app.store.savePhoto(photoId, await response.blob());
+  const recipe = exampleRecipe(response.ok ? photoId : null);
+  await app.store.save(recipe);
+  scheduleSync();
+  app.go(`#/rezept/${recipe.id}`);
+}
+
+// ---------- Rezept ----------
+async function recipeView(id) {
+  const entry = await app.store.get(id);
+  if (!entry || entry.purged || entry.recipe.deletedAt !== null)
+    return missingView();
+  const { recipe } = entry;
+  document.title = `${recipe.title} – Rezeptwerkstatt`;
+  const change = async (changes) => {
+    const current = await app.store.get(id);
+    await app.store.save({ ...current.recipe, ...changes });
+    scheduleSync();
+  };
+  const minutes = totalMinutes(recipe);
+  const fact = (label, value) =>
+    value && h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  const link = safeLink(recipe.source);
+  return [
+    h(
+      "nav",
+      { class: "leiste" },
+      h("a", { class: "zurueck", href: "#/" }, icon("back"), "Alle Rezepte"),
+      h(
+        "div",
+        { class: "kopf-rechts" },
+        iconButton(
+          recipe.favorite ? "Aus Favoriten entfernen" : "Zu Favoriten",
+          "heart",
+          async () => {
+            await change({ favorite: !recipe.favorite });
+            render({ keepScroll: true });
+          },
+          { "aria-pressed": String(recipe.favorite) },
+        ),
+        button("Bearbeiten", () => app.go(`#/bearbeiten/${id}`), {
+          kind: "haupt",
+          symbol: "edit",
+        }),
+      ),
+    ),
+    h(
+      "article",
+      { class: "rezept" },
+      h(
+        "header",
+        { class: "rezeptkopf" },
+        picture(recipe, "titelbild"),
+        h(
+          "div",
+          {},
+          h("p", { class: "kategorie" }, recipe.category),
+          h("h1", {}, recipe.title),
+          recipe.description &&
+            h("p", { class: "vorspann" }, recipe.description),
+          h(
+            "dl",
+            { class: "fakten" },
+            fact(
+              "Menge",
+              recipe.servings && `${recipe.servings} ${recipe.servingsUnit}`,
+            ),
+            fact(
+              "Vorbereitung",
+              recipe.prepMinutes && formatMinutes(recipe.prepMinutes),
+            ),
+            fact(
+              "Garzeit",
+              recipe.cookMinutes && formatMinutes(recipe.cookMinutes),
+            ),
+            recipe.prepMinutes && recipe.cookMinutes
+              ? fact("Insgesamt", formatMinutes(minutes))
+              : null,
+          ),
+        ),
+      ),
+      h(
+        "div",
+        { class: "rezeptkoerper" },
+        h(
+          "section",
+          { class: "zutaten" },
+          h("h2", {}, "Zutaten"),
+          recipe.ingredients.length
+            ? groupIngredients(recipe.ingredients).map((group) => [
+                group.name && h("h3", {}, group.name),
+                h(
+                  "ul",
+                  {},
+                  group.items.map((item) =>
+                    h(
+                      "li",
+                      {},
+                      h("span", { class: "menge" }, item.amount),
+                      h("span", {}, item.name),
+                    ),
+                  ),
+                ),
+              ])
+            : h("p", { class: "hinweis" }, "Noch keine Zutaten eingetragen."),
+        ),
+        h(
+          "section",
+          { class: "zubereitung" },
+          h("h2", {}, "Zubereitung"),
+          recipe.steps.length
+            ? h(
+                "ol",
+                {},
+                recipe.steps.map((step) =>
+                  h(
+                    "li",
+                    {},
+                    step.title && h("h3", {}, step.title),
+                    step.text && h("p", {}, step.text),
+                    step.device && deviceStrip(step.device),
+                  ),
+                ),
+              )
+            : h("p", { class: "hinweis" }, "Noch keine Schritte eingetragen."),
+          (recipe.notes || recipe.source) &&
+            h(
+              "div",
+              { class: "privat" },
+              h("h2", {}, "Nur für dich"),
+              recipe.notes && h("p", { class: "umbruch" }, recipe.notes),
+              recipe.source &&
+                h(
+                  "p",
+                  {},
+                  "Quelle: ",
+                  link
+                    ? h(
+                        "a",
+                        { href: link, target: "_blank", rel: "noopener" },
+                        new URL(link).hostname.replace(/^www\./, ""),
+                      )
+                    : recipe.source,
+                ),
+            ),
+        ),
+      ),
+      await boschPanel(recipe, change),
+      h(
+        "div",
+        { class: "knopfreihe fuss" },
+        button(
+          "Kopie anlegen",
+          async () => {
+            const copy = asCopy(recipe, "Kopie");
+            await app.store.save(copy);
+            scheduleSync();
+            app.go(`#/bearbeiten/${copy.id}`);
+          },
+          { symbol: "copy" },
+        ),
+        button(
+          "Löschen",
+          async () => {
+            await change({ deletedAt: Date.now() });
+            app.go("#/");
+            notice(`„${recipe.title}“ liegt jetzt im Papierkorb.`, {
+              label: "Rückgängig",
+              run: async () => {
+                await change({ deletedAt: null });
+                render();
+              },
+            });
+          },
+          { symbol: "trash", kind: "gefahr" },
+        ),
+      ),
+    ),
+  ];
+}
+
+function deviceStrip(device) {
+  const cell = (label, value) =>
+    h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  const issues = deviceIssues(device);
+  return h(
+    "div",
+    { class: "geraet" },
+    h(
+      "dl",
+      {},
+      cell("Werkzeug", device.tool),
+      device.speed !== null && cell("Stufe", String(device.speed)),
+      cell(
+        "Temperatur",
+        device.temperatureC === null ? "aus" : `${device.temperatureC} °C`,
+      ),
+      device.seconds !== null && cell("Dauer", formatSeconds(device.seconds)),
+    ),
+    issues.map((issue) => h("p", { class: "fehler" }, issue)),
+  );
+}
+
+function missingView() {
+  return [
+    h(
+      "nav",
+      { class: "leiste" },
+      h("a", { class: "zurueck", href: "#/" }, icon("back"), "Alle Rezepte"),
+    ),
+    h(
+      "section",
+      { class: "leer" },
+      h("h1", {}, "Dieses Rezept gibt es hier nicht"),
+      h(
+        "p",
+        {},
+        "Vielleicht liegt es im ",
+        h("a", { href: "#/einstellungen" }, "Papierkorb"),
+        ".",
+      ),
+    ),
+  ];
+}
+
+// ---------- Bosch ----------
+const waiting = new Map();
+
+async function boschPanel(recipe, change) {
+  const { published } = recipe;
+  const site = app.site();
+  const panel = h(
+    "section",
+    { class: "bosch" },
+    h("h2", {}, "In die Bosch-App"),
+  );
+  if (!site) {
+    panel.append(
+      h(
+        "p",
+        {},
+        published
+          ? "Dieses Rezept ist online. Verbinde die App mit GitHub, um den Link zu sehen."
+          : "Damit die Bosch-App das Rezept lesen kann, muss es auf deiner Rezeptseite stehen. Dafür verbindest du die App einmal mit GitHub.",
+      ),
+      button("Mit GitHub verbinden", () => app.go("#/einstellungen"), {
+        kind: "haupt",
+      }),
+    );
+    return panel;
+  }
+  const upload = () => uploadDialog(recipe, change);
+  if (!published) {
+    panel.append(
+      h(
+        "p",
+        {},
+        "Lade das Rezept auf deine Rezeptseite hoch. Danach bekommst du einen Link für den Rezept-Converter der Bosch-App.",
+      ),
+      button("Hochladen", upload, { kind: "haupt", symbol: "upload" }),
+    );
+    return panel;
+  }
+  const url = pageUrl(site, published.slug);
+  const state = waiting.get(recipe.id);
+  if (state === "wartet")
+    panel.append(
+      h(
+        "p",
+        { class: "status" },
+        "Hochgeladen. GitHub stellt die Seite gerade bereit, das dauert meist ein bis zwei Minuten.",
+      ),
+    );
+  else if (state === "langsam")
+    panel.append(
+      h(
+        "p",
+        { class: "status" },
+        "Hochgeladen, aber die Seite zeigt den neuen Stand noch nicht. Öffne den Link in ein paar Minuten selbst, bevor du ihn in die Bosch-App einfügst.",
+      ),
+    );
+  const current = await fingerprint(recipe, published.withDevice);
+  const changed = current !== published.fingerprint;
+  if (changed)
+    panel.append(
+      h(
+        "p",
+        { class: "status" },
+        "Du hast das Rezept seit dem Hochladen geändert. Online steht noch die alte Fassung.",
+      ),
+    );
+  panel.append(
+    h(
+      "a",
+      { class: "adresse", href: url, target: "_blank", rel: "noopener" },
+      url,
+    ),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      changed &&
+        button("Neu hochladen", upload, { kind: "haupt", symbol: "upload" }),
+      button(
+        "Link kopieren",
+        async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            notice("Link kopiert.");
+          } catch {
+            notice("Kopieren ging nicht. Halte den Link gedrückt.");
+          }
+        },
+        { symbol: "copy", kind: changed ? "" : "haupt" },
+      ),
+      navigator.share &&
+        button(
+          "Teilen",
+          () => navigator.share({ title: recipe.title, url }).catch(() => {}),
+          { symbol: "share" },
+        ),
+    ),
+    h(
+      "ol",
+      { class: "anleitung" },
+      h("li", {}, "Kopiere den Link."),
+      h("li", {}, "Öffne in der Bosch-App den AI Recipe Converter."),
+      h("li", {}, "Füge den Link ein und prüfe die Werte, bevor du kochst."),
+    ),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      !changed && button("Anders hochladen", upload, { kind: "leise" }),
+      button(
+        "Von der Seite nehmen",
+        async () => {
+          const yes = await confirmDialog(
+            "Von der Rezeptseite nehmen?",
+            "Der Link funktioniert dann nicht mehr. In deiner Sammlung und in der Bosch-App bleibt das Rezept. Frühere Fassungen bleiben im Verlauf auf GitHub sichtbar.",
+            "Entfernen",
+          );
+          if (!yes) return;
+          try {
+            await unpublish(
+              createGitHub(app.connection.token),
+              site,
+              published.slug,
+            );
+            waiting.delete(recipe.id);
+            await change({ published: null });
+            render({ keepScroll: true });
+            notice("Das Rezept ist nicht mehr online.");
+          } catch (error) {
+            notice(error.message);
+          }
+        },
+        { kind: "leise" },
+      ),
+    ),
+  );
+  return panel;
+}
+
+async function uploadDialog(recipe, change) {
+  const hasDevice = recipe.steps.some((step) => step.device);
+  const done = await dialog("Öffentlich hochladen", (close) => {
+    const withDevice = h("input", {
+      type: "checkbox",
+      checked: hasDevice && recipe.published?.withDevice !== false,
+    });
+    const own = h("input", { type: "checkbox" });
+    const problems = h("div", { class: "fehler", role: "alert" });
+    const send = button("Hochladen", start, {
+      kind: "haupt",
+      symbol: "upload",
+    });
+    async function start() {
+      const useDevice = hasDevice && withDevice.checked;
+      const issues = publishIssues(recipe, useDevice);
+      if (!own.checked)
+        issues.push("Bestätige bitte, dass Text und Foto von dir sind.");
+      problems.replaceChildren(...issues.map((issue) => h("p", {}, issue)));
+      if (issues.length) return;
+      send.disabled = true;
+      send.lastChild.textContent = "Lädt hoch …";
+      try {
+        const published = await publish(
+          createGitHub(app.connection.token),
+          app.site(),
+          recipe,
+          recipe.photoId && (await app.store.photo(recipe.photoId)),
+          useDevice,
+        );
+        await change({ published });
+        close(published);
+      } catch (error) {
+        problems.replaceChildren(h("p", {}, error.message));
+        send.disabled = false;
+        send.lastChild.textContent = "Noch einmal versuchen";
+      }
+    }
+    return [
+      h(
+        "p",
+        {},
+        "Jeder mit dem Link kann die Seite lesen: Name, Beschreibung, Zutaten, Schritte und Foto. Notizen und Quelle bleiben privat.",
+      ),
+      hasDevice &&
+        h(
+          "label",
+          { class: "haken" },
+          withDevice,
+          h(
+            "span",
+            {},
+            "Cookit-Einstellungen mitgeben",
+            h(
+              "small",
+              {},
+              "Ohne Haken wählt die Bosch-App Werkzeug, Stufe und Zeit selbst.",
+            ),
+          ),
+        ),
+      h(
+        "label",
+        { class: "haken" },
+        own,
+        h(
+          "span",
+          {},
+          "Text und Foto sind von mir",
+          h(
+            "small",
+            {},
+            "Abgeschriebene Texte und fremde Fotos dürfen nicht auf die Seite.",
+          ),
+        ),
+      ),
+      problems,
+      h(
+        "div",
+        { class: "knopfreihe" },
+        button("Abbrechen", () => close()),
+        send,
+      ),
+    ];
+  });
+  if (!done) return;
+  waiting.set(recipe.id, "wartet");
+  await render({ keepScroll: true });
+  const live = await waitUntilLive(
+    pageUrl(app.site(), done.slug),
+    done.fingerprint,
+  );
+  if (live) waiting.delete(recipe.id);
+  else waiting.set(recipe.id, "langsam");
+  if (location.hash === `#/rezept/${recipe.id}`)
+    await render({ keepScroll: true });
+  if (live) notice(`„${recipe.title}“ ist online.`);
+}
+
+// ---------- Navigation ----------
+const isEditing = () => /^#\/(neu|bearbeiten)/.test(location.hash);
+const scrollPositions = new Map();
+let shownHash = null;
+let renderCount = 0;
+
+async function render({ keepScroll = false } = {}) {
+  const run = ++renderCount;
+  const hash = location.hash || "#/";
+  const [, page, id] = hash.split("/");
+  let content;
+  document.title = "Rezeptwerkstatt";
+  try {
+    if (page === "rezept") content = await recipeView(id);
+    else if (page === "neu") content = await editor(app, null);
+    else if (page === "bearbeiten")
+      content = (await editor(app, id)) ?? missingView();
+    else if (page === "einstellungen") content = await settingsView(app);
+    else content = await homeView();
+  } catch (error) {
+    console.error(error);
+    content = h(
+      "section",
+      { class: "leer" },
+      h("h1", {}, "Das hat nicht geklappt"),
+      h("p", {}, "Lade die App neu. Deine Rezepte sind weiter gespeichert."),
+      button("Neu laden", () => location.reload(), { kind: "haupt" }),
+    );
+  }
+  // Wurde inzwischen weitergeklickt, gilt die neuere Ansicht.
+  if (run !== renderCount) return;
+  const position = window.scrollY;
+  view.className = page || "start";
+  view.replaceChildren(...[content].flat().filter(Boolean));
+  if (keepScroll) window.scrollTo(0, position);
+  else {
+    window.scrollTo(0, page ? 0 : (scrollPositions.get(hash) ?? 0));
+    if (shownHash !== null) view.focus({ preventScroll: true });
+  }
+  shownHash = hash;
+}
+
+window.addEventListener("scroll", () => {
+  if (shownHash === (location.hash || "#/"))
+    scrollPositions.set(shownHash, window.scrollY);
+});
+window.addEventListener("hashchange", () => {
+  document.querySelectorAll("dialog[open]").forEach((box) => box.close());
+  render();
+});
+window.addEventListener("online", syncNow);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncNow();
+});
+
+async function start() {
+  history.scrollRestoration = "manual";
+  try {
+    app.store = createStore(await openDatabase());
+  } catch {
+    view.replaceChildren(
+      h(
+        "section",
+        { class: "leer" },
+        h("h1", {}, "Der Speicher ist gesperrt"),
+        h(
+          "p",
+          {},
+          "Der Browser lässt die App nichts speichern. Öffne sie nicht im privaten Fenster.",
+        ),
+      ),
+    );
+    return;
+  }
+  app.connection = await app.store.value("verbindung");
+  await render();
+  syncNow();
+  if ("serviceWorker" in navigator) {
+    const registration = await navigator.serviceWorker
+      .register("offline.js")
+      .catch(() => null);
+    registration?.addEventListener("updatefound", () => {
+      const worker = registration.installing;
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller)
+          notice("Eine neue Version ist da.", {
+            label: "Jetzt laden",
+            run: () => {
+              navigator.serviceWorker.addEventListener("controllerchange", () =>
+                location.reload(),
+              );
+              worker.postMessage("uebernehmen");
+            },
+          });
+      });
+    });
+  }
+}
+start();

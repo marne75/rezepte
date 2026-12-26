@@ -1,0 +1,71 @@
+// Hält die App ohne Netz startklar. Rezepte liegen in der lokalen Datenbank,
+// nicht hier. VERSION setzt „npm run sammlung:version“ aus dem Dateiinhalt.
+const VERSION = "70397325d9e8";
+const CACHE = "rezeptwerkstatt-" + VERSION;
+const FILES = [
+  "./",
+  "abgleich.js",
+  "app.js",
+  "bearbeiten.js",
+  "beispiel.jpg",
+  "beispiel.js",
+  "dom.js",
+  "einstellungen.js",
+  "github.js",
+  "manifest.webmanifest",
+  "modell.js",
+  "schrift.woff2",
+  "speicher.js",
+  "stil.css",
+  "symbol-192.png",
+  "symbol-512.png",
+  "veroeffentlichen.js",
+  "webseite.js",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(
+          FILES.map((file) => new Request(file, { cache: "reload" })),
+        ),
+      ),
+  );
+});
+self.addEventListener("message", (event) => {
+  if (event.data === "uebernehmen") self.skipWaiting();
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (key) => key.startsWith("rezeptwerkstatt-") && key !== CACHE,
+            )
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  const scope = new URL(self.registration.scope);
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== scope.origin ||
+    !url.pathname.startsWith(scope.pathname)
+  )
+    return;
+  event.respondWith(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.match(event.request, { ignoreSearch: true }))
+      .then((hit) => hit ?? fetch(event.request)),
+  );
+});
