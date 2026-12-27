@@ -58,7 +58,30 @@ export function createStore(db) {
           id,
           (old) => old && { ...old, baseSha: null, dirty: true },
         );
+      await db.update(
+        "werte",
+        "einkauf",
+        (old) => old && { ...old, sha: null, dirty: true },
+      );
     },
+    async list() {
+      const entry = await db.get("werte", "einkauf");
+      return entry ?? { items: {}, rev: 0, dirty: false, sha: null };
+    },
+    changeList: (change) =>
+      db.update("werte", "einkauf", (old) => ({
+        id: "einkauf",
+        items: change(old?.items ?? {}),
+        rev: (old?.rev ?? 0) + 1,
+        dirty: true,
+        sha: old?.sha ?? null,
+      })),
+    markListSynced: (rev, sha) =>
+      db.update(
+        "werte",
+        "einkauf",
+        (old) => old && { ...old, sha, dirty: old.rev !== rev },
+      ),
     photo: async (id) => (await db.get("fotos", id))?.blob ?? null,
     savePhoto: (id, blob) => db.update("fotos", id, () => ({ id, blob })),
     removePhoto: (id) => db.delete("fotos", id),

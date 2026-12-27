@@ -18,6 +18,7 @@ export function h(tag, props = {}, ...children) {
 }
 
 const paths = {
+  minus: "M5 12h14",
   plus: "M12 5v14M5 12h14",
   back: "M15 5l-7 7 7 7",
   heart:
@@ -37,6 +38,8 @@ const paths = {
   cloud:
     "M7 18.5a4.5 4.5 0 0 1-.4-9 5.5 5.5 0 0 1 10.6 1.5 3.8 3.8 0 0 1 .3 7.5z",
   sort: "M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4",
+  clock: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4.5l2.5 2M9.5 2.5h5",
+  cart: "M3 4h2.5l2 11h10l2-8H6.5M9 20h.01M16 20h.01",
   close: "M6 6l12 12M18 6L6 18",
 };
 export function icon(name) {

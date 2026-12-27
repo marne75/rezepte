@@ -252,7 +252,7 @@ export function deviceSentence(device) {
 
 // Teilt „200 g weiche Butter“ in Menge und Zutat.
 const units =
-  "kg|g|mg|l|ml|cl|dl|EL|TL|Msp\\.?|Prisen?|Stück|Stk\\.?|Bund|Zehen?|Scheiben?|Dosen?|Pck\\.?|Päckchen|Packung(?:en)?|Becher|Tassen?|Zweige?|Stangen?|Blatt|Blätter|Handvoll|Tropfen|Spritzer|cm";
+  "kg|g|mg|Liter|l|ml|cl|dl|EL|TL|Esslöffel|Teelöffel|Msp\\.?|Prisen?|Stück|Stk\\.?|Bund|Zehen?|Scheiben?|Dosen?|Pck\\.?|Päckchen|Packung(?:en)?|Becher|Tassen?|Zweige?|Stangen?|Blatt|Blätter|Handvoll|Tropfen|Spritzer|cm";
 const numeral =
   "(?:\\d+(?:[.,]\\d+)?\\s*[½¼¾⅓⅔⅛]|\\d+\\s+\\d/\\d|\\d+/\\d+|\\d+(?:[.,]\\d+)?|[½¼¾⅓⅔⅛])";
 const amountPattern = new RegExp(

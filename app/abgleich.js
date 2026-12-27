@@ -1,6 +1,7 @@
 // Abgleich der Sammlung mit dem privaten GitHub-Bereich.
 // Grundsatz: Es geht nichts verloren. Wurde ein Rezept auf zwei Geräten
 // geändert, gewinnt die neuere Fassung, die andere bleibt als Kopie.
+import { listPath, mergeItems, readItems } from "./einkauf.js";
 import { gitSha, utf8 } from "./github.js";
 import { newId, readRecipe } from "./modell.js";
 
@@ -126,6 +127,43 @@ async function push(store, api, repo, files, result) {
   }
 }
 
+async function syncList(store, api, repo, files, result) {
+  const local = await store.list();
+  const sha = files.get(listPath) ?? null;
+  if (sha === local.sha && !local.dirty) return;
+  let remote = {};
+  if (sha) {
+    try {
+      remote = readItems(
+        JSON.parse(new TextDecoder().decode(await api.blob(repo, sha))),
+      );
+    } catch (error) {
+      if (error.status !== undefined) throw error;
+      result.unreadable.push(listPath);
+      return;
+    }
+  }
+  const before = JSON.stringify(mergeItems(local.items, {}));
+  const { items, rev } = await store.changeList((current) =>
+    mergeItems(current, remote),
+  );
+  const merged = JSON.stringify(items);
+  if (merged !== before) result.received++;
+  if (sha && merged === JSON.stringify(mergeItems(remote, {})))
+    await store.markListSynced(rev, sha);
+  else
+    await store.markListSynced(
+      rev,
+      await api.put(
+        repo,
+        listPath,
+        utf8(JSON.stringify(items, null, 1) + "\n"),
+        sha,
+        "Einkaufsliste gespeichert",
+      ),
+    );
+}
+
 async function fetchPhotos(store, api, repo, files) {
   for (const { recipe, purged } of await store.all()) {
     const { photoId } = recipe;
@@ -145,6 +183,7 @@ export async function synchronize(store, api, repo) {
       result.unreadable = [];
       await pull(store, api, repo, files, result);
       await push(store, api, repo, files, result);
+      await syncList(store, api, repo, files, result);
       await fetchPhotos(store, api, repo, files);
       return result;
     } catch (error) {

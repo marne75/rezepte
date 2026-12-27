@@ -12,6 +12,7 @@ import {
   notice,
 } from "./dom.js";
 import { asCopy } from "./abgleich.js";
+import { suggest, suggestionText } from "./vorschlaege.js";
 import {
   categories,
   deviceIssues,
@@ -70,6 +71,8 @@ export async function editor(app, id) {
   const recipe = draft ? readRecipe(draft.recipe) : structuredClone(original);
   const startRev = draft ? draft.rev : (entry?.rev ?? null);
   let touched = Boolean(draft);
+  // Nur nach dem Einlesen: sagt, was zu prüfen ist.
+  const hint = draft?.hint;
   let finished = false;
 
   let draftTimer;
@@ -83,6 +86,7 @@ export async function editor(app, id) {
       return store.setValue(draftKey, {
         recipe: structuredClone(recipe),
         rev: startRev,
+        hint,
       });
   };
   const dropDraft = async () => {
@@ -316,6 +320,40 @@ export async function editor(app, id) {
 
   function devicePanel(step) {
     const box = h("div", { class: "geraet-eingabe" });
+    const offers = h("div", { class: "vorschlaege" });
+    let shown = "";
+    const showOffers = () => {
+      if (step.device) return;
+      const found = suggest(step);
+      const mark = found.map((item) => item.subject).join();
+      if (mark === shown && offers.childElementCount === found.length) return;
+      shown = mark;
+      offers.replaceChildren(
+        ...found.map((item) =>
+          h(
+            "div",
+            { class: "vorschlag" },
+            h("p", {}, h("b", {}, item.subject), h("br"), suggestionText(item)),
+            h(
+              "p",
+              { class: "hinweis" },
+              `Gilt für ${item.scope}. ${item.hint} (Bosch-Handbuch, S. ${item.page})`,
+            ),
+            button("Vorschlag übernehmen", () => {
+              step.device = { ...item.device };
+              changed();
+              show();
+              notice(
+                item.ranges.seconds?.length > 1
+                  ? "Übernommen, mit der kürzesten Zeit. Verlängere bei Bedarf."
+                  : "Vorschlag übernommen.",
+              );
+            }),
+          ),
+        ),
+      );
+    };
+    box.addEventListener("textgeaendert", showOffers);
     const show = () => {
       if (!step.device) {
         box.replaceChildren(
@@ -329,7 +367,9 @@ export async function editor(app, id) {
             },
             { symbol: "plus", kind: "leise" },
           ),
+          offers,
         );
+        showOffers();
         return;
       }
       const { device } = step;
@@ -500,9 +540,10 @@ export async function editor(app, id) {
               disabled: index === last,
             }),
           );
+        const panel = devicePanel(step);
         return h(
           "li",
-          {},
+          { oninput: () => panel.dispatchEvent(new Event("textgeaendert")) },
           h(
             "div",
             { class: "schrittkopf" },
@@ -522,7 +563,7 @@ export async function editor(app, id) {
             "aria-label": `Beschreibung von Schritt ${index + 1}`,
             maxlength: "5000",
           }),
-          devicePanel(step),
+          panel,
         );
       }),
     );
@@ -632,7 +673,8 @@ export async function editor(app, id) {
       h(
         "p",
         { class: "status" },
-        "Deine Eingaben vom letzten Mal sind noch da. Speichere sie oder brich ab, um sie zu verwerfen.",
+        hint ??
+          "Deine Eingaben vom letzten Mal sind noch da. Speichere sie oder brich ab, um sie zu verwerfen.",
       ),
     h(
       "div",

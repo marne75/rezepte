@@ -7,6 +7,12 @@ import {
   iconButton,
   notice,
 } from "./dom.js";
+import { addToListDialog, shoppingView } from "./einkaufsliste.js";
+import { visibleItems } from "./einkauf.js";
+import { importView } from "./einlesen.js";
+import { cookView, keepAwake } from "./kochen.js";
+import { scaleAmount } from "./mengen.js";
+import { initTimers } from "./timer.js";
 import { asCopy, synchronize } from "./abgleich.js";
 import { exampleRecipe } from "./beispiel.js";
 import { editor } from "./bearbeiten.js";
@@ -157,16 +163,15 @@ async function runSync() {
     if (result.unreadable.length)
       setSync(
         "fehler",
-        `${result.unreadable.length} Rezept(e) konnten nicht gelesen werden. Lade die App neu, falls du sie woanders schon aktualisiert hast.`,
+        `${result.unreadable.length} Datei(en) der Sammlung konnten nicht gelesen werden. Lade die App neu, falls du sie woanders schon aktualisiert hast.`,
       );
     else setSync("fertig");
     if (result.copies)
       notice(
         "Ein Rezept wurde auf zwei Geräten geändert. Beide Fassungen sind da.",
       );
-    // Beim Bearbeiten nie die Ansicht unter den Fingern austauschen.
     if (result.received || result.copies) {
-      if (!isEditing()) render({ keepScroll: true });
+      if (!isBusy()) render({ keepScroll: true });
     }
   } catch (error) {
     if (error.status === 0 && !navigator.onLine) setSync("offline");
@@ -182,6 +187,9 @@ async function homeView() {
     .filter((entry) => !entry.purged && entry.recipe.deletedAt === null)
     .map((entry) => entry.recipe)
     .sort((a, b) => a.title.localeCompare(b.title, "de"));
+  const openItems = visibleItems((await app.store.list()).items).filter(
+    (item) => !item.done,
+  ).length;
   const header = h(
     "header",
     { class: "kopf" },
@@ -189,11 +197,26 @@ async function homeView() {
     h(
       "div",
       { class: "kopf-rechts" },
-      syncBadge(),
+      h(
+        "a",
+        {
+          class: "symbolknopf korb",
+          href: "#/einkauf",
+          title: "Einkaufsliste",
+        },
+        icon("cart"),
+        h("span", { class: "unsichtbar" }, `Einkaufsliste, ${openItems} offen`),
+        openItems > 0 &&
+          h(
+            "span",
+            { class: "zahl", "aria-hidden": "true" },
+            String(openItems),
+          ),
+      ),
       iconButton("Einstellungen", "gear", () => app.go("#/einstellungen")),
     ),
   );
-  if (!recipes.length) return [header, emptyState()];
+  if (!recipes.length) return [header, emptyState(), syncBadge()];
 
   const used = categories.filter((name) =>
     recipes.some((recipe) => recipe.category === name),
@@ -267,13 +290,13 @@ async function homeView() {
           },
         }),
       ),
-      button("Neues Rezept", () => app.go("#/neu"), {
+      button("Neues Rezept", addDialog, {
         kind: "haupt neu",
         symbol: "plus",
       }),
     ),
     chips,
-    count,
+    h("div", { class: "zeile" }, count, syncBadge()),
     grid,
   ];
 }
@@ -325,7 +348,7 @@ function emptyState() {
     h(
       "div",
       { class: "knopfreihe" },
-      button("Erstes Rezept anlegen", () => app.go("#/neu"), {
+      button("Erstes Rezept anlegen", addDialog, {
         kind: "haupt",
         symbol: "plus",
       }),
@@ -339,6 +362,38 @@ function emptyState() {
         h("a", { href: "#/einstellungen" }, "Mit GitHub verbinden"),
       ),
   );
+}
+
+async function addDialog() {
+  const choice = (label, text, symbol, close, value) =>
+    h(
+      "button",
+      { type: "button", class: "wahl", onclick: () => close(value) },
+      icon(symbol),
+      h("span", {}, h("b", {}, label), h("small", {}, text)),
+    );
+  const target = await dialog("Neues Rezept", (close) => [
+    choice(
+      "Einlesen",
+      "Aus kopiertem Text, von einer Webseite oder vom Foto",
+      "camera",
+      close,
+      "#/einlesen",
+    ),
+    choice(
+      "Selbst schreiben",
+      "Mit einem leeren Rezept anfangen",
+      "edit",
+      close,
+      "#/neu",
+    ),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      button("Abbrechen", () => close()),
+    ),
+  ]);
+  if (target) app.go(target);
 }
 
 async function addExample() {
@@ -385,7 +440,6 @@ async function recipeView(id) {
           { "aria-pressed": String(recipe.favorite) },
         ),
         button("Bearbeiten", () => app.go(`#/bearbeiten/${id}`), {
-          kind: "haupt",
           symbol: "edit",
         }),
       ),
@@ -404,6 +458,15 @@ async function recipeView(id) {
           h("h1", {}, recipe.title),
           recipe.description &&
             h("p", { class: "vorspann" }, recipe.description),
+          recipe.steps.length > 0 &&
+            h(
+              "div",
+              { class: "knopfreihe kochstart" },
+              button("Jetzt kochen", () => app.go(`#/kochen/${id}`), {
+                kind: "haupt",
+                symbol: "clock",
+              }),
+            ),
           h(
             "dl",
             { class: "fakten" },
@@ -432,6 +495,7 @@ async function recipeView(id) {
           "section",
           { class: "zutaten" },
           h("h2", {}, "Zutaten"),
+          servingsStepper(recipe),
           recipe.ingredients.length
             ? groupIngredients(recipe.ingredients).map((group) => [
                 group.name && h("h3", {}, group.name),
@@ -442,13 +506,23 @@ async function recipeView(id) {
                     h(
                       "li",
                       {},
-                      h("span", { class: "menge" }, item.amount),
+                      h(
+                        "span",
+                        { class: "menge" },
+                        scaleAmount(item.amount, factorFor(recipe)),
+                      ),
                       h("span", {}, item.name),
                     ),
                   ),
                 ),
               ])
             : h("p", { class: "hinweis" }, "Noch keine Zutaten eingetragen."),
+          recipe.ingredients.length > 0 &&
+            button(
+              "Auf die Einkaufsliste",
+              () => addToListDialog(app, recipe, factorFor(recipe)),
+              { symbol: "cart" },
+            ),
         ),
         h(
           "section",
@@ -522,6 +596,67 @@ async function recipeView(id) {
         ),
       ),
     ),
+  ];
+}
+
+// Gewünschte Portionen je Rezept, nur für diese Sitzung. Das gespeicherte
+// Rezept bleibt unverändert.
+const wanted = new Map();
+const factorFor = (recipe) =>
+  recipe.servings
+    ? (wanted.get(recipe.id) ?? recipe.servings) / recipe.servings
+    : 1;
+function servingsStepper(recipe) {
+  if (!recipe.servings || !recipe.ingredients.length) return null;
+  const current = wanted.get(recipe.id) ?? recipe.servings;
+  const set = (value) => {
+    if (value === recipe.servings) wanted.delete(recipe.id);
+    else wanted.set(recipe.id, value);
+    render({ keepScroll: true }).then(() =>
+      document
+        .querySelector(
+          value < current ? "[data-menge=weniger]" : "[data-menge=mehr]",
+        )
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  return [
+    h(
+      "div",
+      { class: "portionen", role: "group", "aria-label": "Menge umrechnen" },
+      iconButton(
+        "Weniger",
+        "minus",
+        () => set(Math.max(1, Math.ceil(current) - 1)),
+        {
+          disabled: current <= 1,
+          "data-menge": "weniger",
+        },
+      ),
+      h(
+        "span",
+        { "aria-live": "polite" },
+        h("b", {}, String(current)),
+        " ",
+        recipe.servingsUnit,
+      ),
+      iconButton(
+        "Mehr",
+        "plus",
+        () => set(Math.min(999, Math.floor(current) + 1)),
+        {
+          "data-menge": "mehr",
+        },
+      ),
+    ),
+    current !== recipe.servings &&
+      h(
+        "p",
+        { class: "status" },
+        `Umgerechnet von ${recipe.servings} ${recipe.servingsUnit}. Mengen im Text der Schritte und die Zeiten bleiben, wie sie sind. Beachte die Füllgrenze von 3 Litern im Cookit.`,
+        h("br"),
+        button("Zurücksetzen", () => set(recipe.servings), { kind: "leise" }),
+      ),
   ];
 }
 
@@ -805,9 +940,15 @@ async function uploadDialog(recipe, change) {
 }
 
 // ---------- Navigation ----------
-const isEditing = () => /^#\/(neu|bearbeiten)/.test(location.hash);
+// Beim Tippen, in offenen Fenstern und beim Kochen nichts neu zeichnen.
+const isBusy = () =>
+  /^#\/(neu|bearbeiten|einlesen|kochen)/.test(location.hash) ||
+  document.querySelector("dialog[open]") !== null ||
+  (document.activeElement?.matches("input, textarea, select") ?? false);
 const scrollPositions = new Map();
 let shownHash = null;
+// Text, den Android über „Teilen“ oder das Lesezeichen übergibt.
+let shared = "";
 let renderCount = 0;
 
 async function render({ keepScroll = false } = {}) {
@@ -821,7 +962,23 @@ async function render({ keepScroll = false } = {}) {
     else if (page === "neu") content = await editor(app, null);
     else if (page === "bearbeiten")
       content = (await editor(app, id)) ?? missingView();
-    else if (page === "einstellungen") content = await settingsView(app);
+    else if (page === "einlesen") {
+      if (id) shared = decodeURIComponent(id);
+      content = await importView(app, shared);
+      shared = "";
+    } else if (page === "einkauf") content = await shoppingView(app);
+    else if (page === "kochen") {
+      const entry = await app.store.get(id);
+      content =
+        (entry &&
+          !entry.purged &&
+          entry.recipe.deletedAt === null &&
+          (await cookView(app, entry.recipe, {
+            factor: factorFor(entry.recipe),
+            deviceStrip,
+          }))) ||
+        missingView();
+    } else if (page === "einstellungen") content = await settingsView(app);
     else content = await homeView();
   } catch (error) {
     console.error(error);
@@ -833,6 +990,7 @@ async function render({ keepScroll = false } = {}) {
       button("Neu laden", () => location.reload(), { kind: "haupt" }),
     );
   }
+  keepAwake(page === "kochen");
   // Wurde inzwischen weitergeklickt, gilt die neuere Ansicht.
   if (run !== renderCount) return;
   const position = window.scrollY;
@@ -856,7 +1014,10 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("online", syncNow);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") syncNow();
+  if (document.visibilityState !== "visible") return;
+  syncNow();
+  // Das System gibt den Bildschirm beim Wegwechseln wieder frei.
+  if (location.hash.startsWith("#/kochen")) keepAwake(true);
 });
 
 async function start() {
@@ -879,6 +1040,19 @@ async function start() {
     return;
   }
   app.connection = await app.store.value("verbindung");
+  const query = new URLSearchParams(location.search);
+  if (["titel", "text", "link"].some((name) => query.has(name))) {
+    shared = [
+      ...new Set(["titel", "text", "link"].map((name) => query.get(name))),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    // Android liefert bei einer ganzen Seite nur Titel und Link.
+    const link = shared.match(/https?:\/\/\S+/)?.[0];
+    if (link && shared.length < link.length + 200) shared = link;
+    history.replaceState(null, "", location.pathname + "#/einlesen");
+  }
+  await initTimers(app.store);
   await render();
   syncNow();
   if ("serviceWorker" in navigator) {
