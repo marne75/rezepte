@@ -82,7 +82,7 @@ export async function planDialog(app, recipe, servings) {
   shownWeek = weekOf(day.value)[0];
   notice(`Eingeplant für ${formatDay(day.value)}.`, {
     label: "Plan öffnen",
-    run: () => app.go("#/woche"),
+    run: () => app.go("#/planen"),
   });
 }
 
@@ -233,7 +233,8 @@ async function shoppingDialog(app, days, plan, byId) {
   );
 }
 
-export async function weekView(app) {
+// Der Wochenplan als Teil der Seite „Planen“.
+export async function weekPart(app) {
   const recipes = await app.recipes();
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   const today = dayOf();
@@ -288,11 +289,9 @@ export async function weekView(app) {
     );
   };
   return [
-    app.backBar(),
     h(
       "div",
-      { class: "editor" },
-      h("h1", {}, "Wochenplan"),
+      { class: "woche" },
       h(
         "div",
         { class: "wochenwahl" },
@@ -326,7 +325,7 @@ export async function weekView(app) {
               "div",
               { class: "tageskopf" },
               h(
-                "h2",
+                "h3",
                 {},
                 formatDay(day),
                 day === today && h("span", {}, "Heute"),

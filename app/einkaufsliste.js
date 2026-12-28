@@ -88,11 +88,6 @@ export async function shoppingView(app) {
   await show();
   return [
     h(
-      "nav",
-      { class: "leiste" },
-      h("a", { class: "zurueck", href: "#/" }, icon("back"), "Alle Rezepte"),
-    ),
-    h(
       "div",
       { class: "editor" },
       h("h1", {}, "Einkaufsliste"),

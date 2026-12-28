@@ -4,6 +4,7 @@ import { button, h, icon, notice } from "./dom.js";
 import { explanation } from "./erklaerungen-ansicht.js";
 import { formatSeconds } from "./modell.js";
 import { scaleAmount } from "./mengen.js";
+import { stepIngredients } from "./schrittzutaten.js";
 import { diaryDialog, lastNote } from "./tagebuch.js";
 import { startTimer } from "./timer.js";
 
@@ -45,6 +46,57 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
   let index =
     saved && Date.now() - saved.at < 86400000 ? Math.min(saved.step, last) : 0;
   const box = h("div", { class: "kochschritt" });
+  const needed = stepIngredients(recipe);
+  const listed = (item) =>
+    [scaleAmount(item.amount, factor), item.name].filter(Boolean).join(" ");
+
+  // Kommt eine Zutat mehrmals vor, gilt die Menge für alle Schritte zusammen.
+  function shared(also) {
+    if (!also.length) return null;
+    const before = also.filter((number) => number <= index);
+    const steps = before.length ? before : also;
+    const names = steps.length === 1 ? "Schritt" : "den Schritten";
+    return h(
+      "small",
+      {},
+      `Menge insgesamt, ${before.length ? "schon" : "auch"} in ${names} ${steps.join(", ")}`,
+    );
+  }
+  function ingredientsHere() {
+    const rows = needed.steps[index];
+    const missing = index === 0 ? needed.missing : [];
+    if (!rows.length && !missing.length) return null;
+    return h(
+      "section",
+      { class: "schrittzutaten", "aria-label": "Zutaten für diesen Schritt" },
+      rows.length > 0 &&
+        h(
+          "ul",
+          {},
+          rows.map(({ item, also }) =>
+            h(
+              "li",
+              { class: also.some((number) => number <= index) && "schon-da" },
+              item.amount && h("b", {}, scaleAmount(item.amount, factor)),
+              h("span", {}, item.name, shared(also)),
+            ),
+          ),
+        ),
+      factor !== 1 &&
+        rows.length > 0 &&
+        h(
+          "p",
+          { class: "hinweis" },
+          "Diese Mengen sind umgerechnet. Im Text stehen noch die ursprünglichen.",
+        ),
+      missing.length > 0 &&
+        h(
+          "p",
+          { class: "hinweis" },
+          `Keinem Schritt zugeordnet: ${missing.map(listed).join(", ")}`,
+        ),
+    );
+  }
   const back = button("Zurück", () => move(-1), { symbol: "back" });
   const next = button("Weiter", () => move(1), { kind: "haupt" });
   const progress = h("p", { class: "fortschritt", "aria-live": "polite" });
@@ -82,6 +134,7 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
         index === 0 && lastNote(recipe),
         h("h1", {}, title),
         step.text && h("p", { class: "kochtext" }, step.text),
+        ingredientsHere(),
         step.device && deviceStrip(step.device),
         explanation(step),
         times.length > 0 &&
@@ -116,7 +169,7 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
     h(
       "details",
       { class: "kochzutaten" },
-      h("summary", {}, "Zutaten ansehen"),
+      h("summary", {}, "Alle Zutaten ansehen"),
       factor !== 1 &&
         h(
           "p",
@@ -126,15 +179,7 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
       h(
         "ul",
         {},
-        recipe.ingredients.map((item) =>
-          h(
-            "li",
-            {},
-            [scaleAmount(item.amount, factor), item.name]
-              .filter(Boolean)
-              .join(" "),
-          ),
-        ),
+        recipe.ingredients.map((item) => h("li", {}, listed(item))),
       ),
     ),
     h("div", { class: "kochknoepfe" }, back, next),

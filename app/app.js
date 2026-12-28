@@ -8,11 +8,12 @@ import {
   notice,
 } from "./dom.js";
 import { addToListDialog, shoppingView } from "./einkaufsliste.js";
-import { visibleItems } from "./einkauf.js";
 import { importView } from "./einlesen.js";
 import { explanation } from "./erklaerungen-ansicht.js";
 import { assistantView } from "./gar-assistent-ansicht.js";
-import { menuDialog, menuView } from "./menue-ansicht.js";
+import { menuView } from "./menue-ansicht.js";
+import { createNavigation } from "./navigation.js";
+import { planView, scheduleDialog } from "./planen-ansicht.js";
 import { lowTemperatureView } from "./niedrigtemperatur-ansicht.js";
 import { recipeWarnings } from "./pruefung.js";
 import { diaryPanel, starText } from "./tagebuch.js";
@@ -20,7 +21,6 @@ import { textureView } from "./texturen-ansicht.js";
 import { compareView, variantsPanel } from "./vergleich-ansicht.js";
 import { helpView, knowledgeView, techniqueView } from "./wissen-ansicht.js";
 import { pantryView } from "./vorratsansicht.js";
-import { planDialog, weekView } from "./wochenansicht.js";
 import { cookView, keepAwake } from "./kochen.js";
 import { scaleAmount } from "./mengen.js";
 import { initTimers } from "./timer.js";
@@ -158,8 +158,10 @@ function syncBadge() {
   );
 }
 
+let navigation = null;
 let syncTimer;
 function scheduleSync() {
+  navigation?.recount();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncNow, 1500);
 }
@@ -201,6 +203,7 @@ async function runSync() {
         "Ein Rezept wurde auf zwei Geräten geändert. Beide Fassungen sind da.",
       );
     if (result.received || result.copies) {
+      navigation.recount();
       if (!isBusy()) render({ keepScroll: true });
     }
   } catch (error) {
@@ -214,9 +217,6 @@ const filter = { query: "", category: "" };
 
 async function homeView() {
   const recipes = await app.recipes();
-  const openItems = visibleItems((await app.store.list()).items).filter(
-    (item) => !item.done,
-  ).length;
   const header = h(
     "header",
     { class: "kopf" },
@@ -224,36 +224,10 @@ async function homeView() {
     h(
       "div",
       { class: "kopf-rechts" },
-      h(
-        "a",
-        {
-          class: "symbolknopf korb",
-          href: "#/einkauf",
-          title: "Einkaufsliste",
-        },
-        icon("cart"),
-        h("span", { class: "unsichtbar" }, `Einkaufsliste, ${openItems} offen`),
-        openItems > 0 &&
-          h(
-            "span",
-            { class: "zahl", "aria-hidden": "true" },
-            String(openItems),
-          ),
-      ),
       iconButton("Einstellungen", "gear", () => app.go("#/einstellungen")),
     ),
   );
-  const more = h(
-    "nav",
-    { class: "schnell", "aria-label": "Planen und nachschlagen" },
-    [
-      ["#/menue", "plate", "Menü planen"],
-      ["#/woche", "calendar", "Wochenplan"],
-      ["#/vorrat", "pot", "Was kann ich kochen?"],
-      ["#/wissen", "book", "Küchenwissen"],
-    ].map(([href, symbol, label]) => h("a", { href }, icon(symbol), label)),
-  );
-  if (!recipes.length) return [header, emptyState(), more, syncBadge()];
+  if (!recipes.length) return [header, emptyState(), syncBadge()];
 
   const used = categories.filter((name) =>
     recipes.some((recipe) => recipe.category === name),
@@ -310,7 +284,6 @@ async function homeView() {
   return [
     header,
     await backupReminder(recipes.length),
-    more,
     h(
       "div",
       { class: "werkzeugleiste" },
@@ -353,7 +326,7 @@ async function backupReminder(count) {
       {},
       last
         ? "Deine letzte Sicherung ist über einen Monat alt."
-        : "Deine Rezepte liegen nur auf diesem Gerät. Sichere sie als Datei.",
+        : "Deine Rezepte liegen nur auf diesem Gerät.",
     ),
     button("Jetzt sichern", async () => {
       await exportBackup(app);
@@ -520,7 +493,7 @@ async function recipeView(id) {
       { class: "rezept" },
       h(
         "header",
-        { class: "rezeptkopf" },
+        { class: `rezeptkopf ${recipe.photoId ? "" : "ohne-foto"}` },
         picture(recipe, "titelbild"),
         h(
           "div",
@@ -538,18 +511,15 @@ async function recipeView(id) {
                 symbol: "clock",
               }),
               button(
-                "In den Wochenplan",
+                "Einplanen",
                 () =>
-                  planDialog(
+                  scheduleDialog(
                     app,
                     recipe,
                     wanted.get(recipe.id) ?? recipe.servings,
                   ),
                 { symbol: "calendar" },
               ),
-              button("In ein Menü", () => menuDialog(app, recipe), {
-                symbol: "plate",
-              }),
             ),
           h(
             "dl",
@@ -1138,7 +1108,8 @@ async function render({ keepScroll = false } = {}) {
       content = await importView(app, shared);
       shared = "";
     } else if (page === "einkauf") content = await shoppingView(app);
-    else if (page === "woche") content = await weekView(app);
+    else if (page === "planen" || page === "woche" || (page === "menue" && !id))
+      content = await planView(app);
     else if (page === "vorrat") content = await pantryView(app);
     else if (page === "menue") content = await menuView(app, id);
     else if (page === "wissen") content = knowledgeView(app);
@@ -1176,6 +1147,8 @@ async function render({ keepScroll = false } = {}) {
   // Wurde inzwischen weitergeklickt, gilt die neuere Ansicht.
   if (run !== renderCount) return;
   const position = window.scrollY;
+  navigation.show(page);
+  navigation.recount();
   view.className = page || "start";
   view.replaceChildren(...[content].flat().filter(Boolean));
   if (keepScroll) window.scrollTo(0, position);
@@ -1234,6 +1207,8 @@ async function start() {
     if (link && shared.length < link.length + 200) shared = link;
     history.replaceState(null, "", location.pathname + "#/einlesen");
   }
+  navigation = createNavigation(app.store);
+  view.before(navigation.bar);
   await initTimers(app.store);
   await render();
   syncNow();

@@ -139,7 +139,7 @@ export async function pantryView(app) {
     );
   show();
   return [
-    app.backBar(),
+    app.backBar("#/planen", "Planen"),
     h(
       "div",
       { class: "editor" },

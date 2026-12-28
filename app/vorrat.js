@@ -124,4 +124,18 @@ export const inPantry = (name, pantry) =>
     ({ missing }) => !missing.length,
   );
 
+// Für den Vergleich mit Schritttexten. Hauptwörter sind groß geschrieben:
+// So passt „Butter“ zu „weiche Butter“, „weich“ aber nicht.
+const nouns = (value) => {
+  const all = value.split(/[^\p{L}]+/u).filter(Boolean);
+  const capital = all.filter((piece) => /^\p{Lu}/u.test(piece));
+  return (capital.length ? capital : all).flatMap(words);
+};
+export const textStems = (text) => [...new Set(nouns(text))];
+export const ingredientStems = (name) =>
+  core(name)
+    .split(/\soder\s|\sund\s|\/|&/i)
+    .flatMap(nouns);
+export const isSame = same;
+
 export const ingredientKey = (name) => words(core(name)).join(" ");

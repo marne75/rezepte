@@ -34,7 +34,7 @@ const changeMenus = async (app, change) => {
 };
 const dayAndTime = (menu) => `${formatDay(menu.day)}, ${menu.time} Uhr`;
 
-async function createMenu(app, recipe) {
+export async function createMenu(app, recipe) {
   const id = newId();
   const now = new Date();
   // Nach 17 Uhr ist das Abendessen von heute meist schon gelaufen.
@@ -444,12 +444,12 @@ async function shoppingBlock(app, menu, byId, change) {
   ];
 }
 
-async function menuPage(app, id) {
+export async function menuView(app, id) {
   const read = async () => (await app.store.list(listName)).items[id];
   const first = await read();
   if (!first || first.gone)
     return [
-      app.backBar("#/menue", "Alle Menüs"),
+      app.backBar("#/planen", "Planen"),
       h(
         "section",
         { class: "leer" },
@@ -553,7 +553,7 @@ async function menuPage(app, id) {
   }
   await show();
   return [
-    app.backBar("#/menue", "Alle Menüs"),
+    app.backBar("#/planen", "Planen"),
     h(
       "div",
       { class: "editor" },
@@ -638,7 +638,7 @@ async function menuPage(app, id) {
             await changeMenus(app, (menus) =>
               changeItem(menus, id, { gone: true }),
             );
-            app.go("#/menue");
+            app.go("#/planen");
           },
           { kind: "gefahr", symbol: "trash" },
         ),
@@ -647,65 +647,42 @@ async function menuPage(app, id) {
   ];
 }
 
-export async function menuView(app, id) {
-  if (id) return menuPage(app, id);
+// Kommende und vergangene Menüs als Listen, null ohne Einträge.
+export async function menuLists(app) {
   const menus = sortedMenus((await app.store.list(listName)).items);
   const today = dayOf();
-  const part = (title, items) =>
-    items.length > 0 && [
-      h("h2", {}, title),
-      h(
-        "ul",
-        { class: "wissensliste" },
-        items.map((menu) =>
-          h(
-            "li",
-            {},
+  const list = (items) =>
+    items.length > 0
+      ? h(
+          "ul",
+          { class: "wissensliste" },
+          items.map((menu) =>
             h(
-              "a",
-              { href: `#/menue/${menu.id}` },
+              "li",
+              {},
               h(
-                "span",
-                {},
-                h("b", {}, menu.title || "Menü"),
+                "a",
+                { href: `#/menue/${menu.id}` },
                 h(
-                  "small",
+                  "span",
                   {},
-                  dayAndTime(menu),
-                  menu.dishes.length > 0 &&
-                    `: ${menu.dishes.map(({ title }) => title).join(", ")}`,
+                  h("b", {}, menu.title || "Menü"),
+                  h(
+                    "small",
+                    {},
+                    dayAndTime(menu),
+                    menu.dishes.length > 0 &&
+                      `: ${menu.dishes.map(({ title }) => title).join(", ")}`,
+                  ),
                 ),
+                icon("next"),
               ),
-              icon("next"),
             ),
           ),
-        ),
-      ),
-    ];
-  return [
-    app.backBar(),
-    h(
-      "div",
-      { class: "editor" },
-      h("h1", {}, "Menü planen"),
-      h(
-        "p",
-        { class: "vorspann" },
-        "Stelle mehrere Gerichte zusammen und sag, wann ihr essen wollt. Die App rechnet zurück, wann du womit anfängst, und schreibt die Einkaufsliste.",
-      ),
-      h(
-        "div",
-        { class: "knopfreihe" },
-        button("Neues Menü", () => createMenu(app), {
-          kind: "haupt",
-          symbol: "plus",
-        }),
-      ),
-      part(
-        "Geplant",
-        menus.filter(({ day }) => day >= today),
-      ),
-      part("Vorbei", menus.filter(({ day }) => day < today).reverse()),
-    ),
-  ];
+        )
+      : null;
+  return {
+    coming: list(menus.filter(({ day }) => day >= today)),
+    past: list(menus.filter(({ day }) => day < today).reverse()),
+  };
 }

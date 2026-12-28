@@ -46,7 +46,6 @@ export function knowledgeView(app) {
     ],
   ];
   return [
-    app.backBar(),
     h(
       "div",
       { class: "editor" },
