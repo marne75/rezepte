@@ -1,0 +1,352 @@
+import { button, dialog, field, h, iconButton, notice } from "./dom.js";
+import { addItems, changeItem, visibleItems } from "./einkauf.js";
+import { matches, newId } from "./modell.js";
+import {
+  addDays,
+  combineIngredients,
+  dayOf,
+  formatDay,
+  mealsOn,
+  weekOf,
+} from "./wochenplan.js";
+
+const listName = "wochenplan";
+const short = { day: "numeric", month: "numeric" };
+const weekName = (days) =>
+  `${formatDay(days[0], short)} bis ${formatDay(days[6], short)}`;
+let shownWeek = null;
+
+const changePlan = async (app, change) => {
+  await app.store.changeList(change, listName);
+  app.scheduleSync();
+};
+export const addMeal = (app, recipe, day, servings) =>
+  changePlan(app, (plan) => ({
+    ...plan,
+    [newId()]: {
+      day,
+      recipeId: recipe.id,
+      title: recipe.title,
+      servings,
+      at: Date.now(),
+      gone: false,
+    },
+  }));
+
+function daySelect(selected) {
+  const start = weekOf(dayOf())[0];
+  const days = Array.from({ length: 28 }, (_, index) => addDays(start, index));
+  if (!days.includes(selected)) days.unshift(selected);
+  return h(
+    "select",
+    { value: selected },
+    days.map((day) =>
+      h(
+        "option",
+        { value: day },
+        (day === dayOf() ? "Heute, " : "") + formatDay(day),
+      ),
+    ),
+  );
+}
+const servingsInput = (value) =>
+  h("input", {
+    type: "number",
+    min: "1",
+    max: "999",
+    inputmode: "numeric",
+    value: value ?? "",
+  });
+const readServings = (input) => {
+  const value = Number(input.value);
+  return value >= 1 && value <= 999 ? value : null;
+};
+
+export async function planDialog(app, recipe, servings) {
+  const day = daySelect(dayOf());
+  const count = servingsInput(servings);
+  const yes = await dialog("In den Wochenplan", (close) => [
+    h("p", {}, recipe.title),
+    field("Tag", day),
+    recipe.servings && field(recipe.servingsUnit, count),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      button("Abbrechen", () => close(false)),
+      button("Eintragen", () => close(true), { kind: "haupt" }),
+    ),
+  ]);
+  if (!yes) return;
+  await addMeal(app, recipe, day.value, recipe.servings && readServings(count));
+  shownWeek = weekOf(day.value)[0];
+  notice(`Eingeplant für ${formatDay(day.value)}.`, {
+    label: "Plan öffnen",
+    run: () => app.go("#/woche"),
+  });
+}
+
+async function pickRecipe(recipes, day) {
+  return dialog(formatDay(day), (close) => {
+    const list = h("div", { class: "rezeptwahl" });
+    const show = (query) => {
+      const found = recipes.filter((recipe) => matches(recipe, query));
+      list.replaceChildren(
+        ...(found.length
+          ? found
+              .slice(0, 60)
+              .map((recipe) =>
+                h(
+                  "button",
+                  { type: "button", onclick: () => close(recipe) },
+                  recipe.title,
+                ),
+              )
+          : [h("p", { class: "hinweis" }, "Nichts gefunden.")]),
+      );
+    };
+    show("");
+    return [
+      h("input", {
+        type: "search",
+        placeholder: "Name oder Zutat suchen",
+        "aria-label": "Rezept suchen",
+        oninput: (event) => show(event.target.value),
+      }),
+      list,
+      h(
+        "div",
+        { class: "knopfreihe" },
+        button("Abbrechen", () => close()),
+      ),
+    ];
+  });
+}
+
+async function mealDialog(app, meal, recipe) {
+  const day = daySelect(meal.day);
+  const count = servingsInput(meal.servings ?? recipe?.servings);
+  const result = await dialog(recipe?.title ?? meal.title, (close) => [
+    field("Tag", day),
+    recipe?.servings && field(recipe.servingsUnit, count),
+    h(
+      "div",
+      { class: "knopfreihe" },
+      button("Abbrechen", () => close()),
+      button("Speichern", () => close(true), { kind: "haupt" }),
+    ),
+  ]);
+  if (!result) return false;
+  await changePlan(app, (plan) =>
+    changeItem(plan, meal.id, {
+      day: day.value,
+      servings: recipe?.servings ? readServings(count) : meal.servings,
+    }),
+  );
+  return true;
+}
+
+// Gemeinsame Einkaufsliste. Vergangene Tage der Woche zählen nicht mehr.
+async function shoppingDialog(app, days, plan, byId) {
+  const meals = days
+    .filter((day) => day >= dayOf())
+    .flatMap((day) => mealsOn(plan, day))
+    .filter((meal) => byId.has(meal.recipeId))
+    .map((meal) => {
+      const recipe = byId.get(meal.recipeId);
+      return {
+        recipe,
+        factor:
+          recipe.servings && meal.servings
+            ? meal.servings / recipe.servings
+            : 1,
+      };
+    });
+  const lines = combineIngredients(meals);
+  if (!lines.length)
+    return notice("Für heute und die nächsten Tage ist nichts eingeplant.");
+  const from = `Wochenplan ${weekName(days)}`;
+  const earlier = visibleItems((await app.store.list()).items).filter(
+    (item) => item.from === from,
+  );
+  const bought = new Set(
+    earlier.filter((item) => item.done).map((item) => item.text),
+  );
+  const open = earlier.filter((item) => !item.done);
+  const texts = await dialog("Einkaufsliste für die Woche", (close) => {
+    const rows = lines.map((line) => {
+      const box = h("input", {
+        type: "checkbox",
+        checked: !bought.has(line.text),
+      });
+      return {
+        text: line.text,
+        box,
+        row: h(
+          "label",
+          { class: "haken" },
+          box,
+          h("span", {}, line.text, h("small", {}, line.from.join(", "))),
+        ),
+      };
+    });
+    return [
+      h(
+        "p",
+        {},
+        "Nimm den Haken weg bei allem, was du schon hast.",
+        open.length > 0 &&
+          " Die offenen Einträge aus diesem Wochenplan werden dabei ersetzt.",
+      ),
+      h(
+        "div",
+        { class: "auswahl" },
+        rows.map(({ row }) => row),
+      ),
+      h(
+        "div",
+        { class: "knopfreihe" },
+        button("Abbrechen", () => close()),
+        button(
+          "Übernehmen",
+          () =>
+            close(
+              rows.filter(({ box }) => box.checked).map(({ text }) => text),
+            ),
+          { kind: "haupt" },
+        ),
+      ),
+    ];
+  });
+  if (!texts) return;
+  await app.store.changeList((items) =>
+    addItems(
+      open.reduce((all, { id }) => changeItem(all, id, { gone: true }), items),
+      texts,
+      from,
+    ),
+  );
+  app.scheduleSync();
+  notice(
+    `${texts.length} ${texts.length === 1 ? "Eintrag" : "Einträge"} auf der Einkaufsliste.`,
+    { label: "Liste öffnen", run: () => app.go("#/einkauf") },
+  );
+}
+
+export async function weekView(app) {
+  const recipes = await app.recipes();
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const today = dayOf();
+  shownWeek ??= weekOf(today)[0];
+  const days = weekOf(shownWeek);
+  const plan = (await app.store.list(listName)).items;
+  const again = () => app.render({ keepScroll: true });
+  const jump = async (weeks) => {
+    shownWeek = weeks ? addDays(shownWeek, weeks * 7) : weekOf(today)[0];
+    await again();
+    document
+      .querySelector(`[data-woche="${weeks}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  const planned = days.some((day) => mealsOn(plan, day).length);
+  const mealRow = (meal) => {
+    const recipe = byId.get(meal.recipeId);
+    const title = recipe?.title ?? meal.title;
+    return h(
+      "li",
+      {},
+      h(
+        "span",
+        {},
+        recipe
+          ? h("a", { href: `#/rezept/${recipe.id}` }, title)
+          : `${title} (nicht mehr in der Sammlung)`,
+        recipe?.servings &&
+          h(
+            "small",
+            {},
+            `${meal.servings ?? recipe.servings} ${recipe.servingsUnit}`,
+          ),
+      ),
+      iconButton(`${title}: Tag oder Menge ändern`, "edit", async () => {
+        if (await mealDialog(app, meal, recipe)) again();
+      }),
+      iconButton(`${title} aus dem Plan nehmen`, "close", async () => {
+        const set = (gone) =>
+          changePlan(app, (items) => changeItem(items, meal.id, { gone }));
+        await set(true);
+        await again();
+        notice(`„${title}“ aus dem Plan genommen.`, {
+          label: "Rückgängig",
+          run: async () => {
+            await set(false);
+            again();
+          },
+        });
+      }),
+    );
+  };
+  return [
+    app.backBar(),
+    h(
+      "div",
+      { class: "editor" },
+      h("h1", {}, "Wochenplan"),
+      h(
+        "div",
+        { class: "wochenwahl" },
+        iconButton("Vorige Woche", "back", () => jump(-1), {
+          "data-woche": "-1",
+        }),
+        h("p", { "aria-live": "polite" }, weekName(days)),
+        iconButton("Nächste Woche", "next", () => jump(1), {
+          "data-woche": "1",
+        }),
+        !days.includes(today) &&
+          button("Diese Woche", () => jump(0), { kind: "leise" }),
+      ),
+      !recipes.length &&
+        h(
+          "p",
+          { class: "status" },
+          "Deine Sammlung ist noch leer. Lege zuerst ein Rezept an.",
+        ),
+      h(
+        "ol",
+        { class: "wochentage" },
+        days.map((day) => {
+          const meals = mealsOn(plan, day);
+          return h(
+            "li",
+            {
+              class: day === today ? "heute" : day < today ? "vorbei" : "",
+            },
+            h(
+              "div",
+              { class: "tageskopf" },
+              h(
+                "h2",
+                {},
+                formatDay(day),
+                day === today && h("span", {}, "Heute"),
+              ),
+              recipes.length > 0 &&
+                iconButton(`Rezept für ${formatDay(day)}`, "plus", async () => {
+                  const recipe = await pickRecipe(recipes, day);
+                  if (!recipe) return;
+                  await addMeal(app, recipe, day, recipe.servings);
+                  again();
+                }),
+            ),
+            meals.length > 0 && h("ul", {}, meals.map(mealRow)),
+          );
+        }),
+      ),
+      planned &&
+        button(
+          "Einkaufsliste für die Woche",
+          () => shoppingDialog(app, days, plan, byId),
+          { kind: "haupt", symbol: "cart" },
+        ),
+    ),
+  ];
+}

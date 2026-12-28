@@ -46,6 +46,7 @@ export function emptyRecipe(now = Date.now()) {
     notes: "",
     ingredients: [],
     steps: [],
+    diary: [],
     photoId: null,
     published: null,
     createdAt: now,
@@ -110,6 +111,31 @@ function readPublished(value) {
   };
 }
 
+// Tagebuch: nur für die eigene Sammlung, wird nie veröffentlicht.
+const readDiary = (value) =>
+  list(value, 500)
+    .filter((item) => item && /^\d{4}-\d{2}-\d{2}$/.test(item.date ?? ""))
+    .map((item) => ({
+      id: isId(item.id) ? item.id : newId(),
+      date: item.date,
+      stars: Number.isInteger(item.stars) ? number(item.stars, 1, 5) : null,
+      note: text(item.note, 2000),
+    }));
+// Neuestes zuerst, dazu der Schnitt der vergebenen Sterne.
+export const sortedDiary = (recipe) =>
+  (recipe.diary ?? [])
+    .map((entry, index) => ({ entry, index }))
+    .sort(
+      (a, b) => b.entry.date.localeCompare(a.entry.date) || b.index - a.index,
+    )
+    .map(({ entry }) => entry);
+export function averageStars(recipe) {
+  const rated = (recipe.diary ?? []).filter((entry) => entry.stars !== null);
+  if (!rated.length) return null;
+  const sum = rated.reduce((total, entry) => total + entry.stars, 0);
+  return Math.round((sum / rated.length) * 10) / 10;
+}
+
 export function readRecipe(value) {
   if (!value || typeof value !== "object" || !isId(value.id))
     throw Error("Das ist kein gültiges Rezept.");
@@ -147,6 +173,7 @@ export function readRecipe(value) {
         text: text(item.text, 5000),
         device: readDevice(item.device),
       })),
+    diary: readDiary(value.diary),
     photoId: isId(value.photoId) ? value.photoId : null,
     published: readPublished(value.published),
     createdAt: number(value.createdAt, 0, 1e15) ?? 0,
@@ -306,7 +333,7 @@ export function parseSteps(value) {
     .map((block) => ({ ...emptyStep(), text: block }));
 }
 
-const fold = (value) =>
+export const fold = (value) =>
   value
     .toLowerCase()
     .replace(/ä/g, "ae")

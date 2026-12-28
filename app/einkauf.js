@@ -31,7 +31,11 @@ export function mergeItems(a, b, now = Date.now()) {
     let item = !x || (y && y.at > x.at) ? y : x;
     // Gleichzeitig geändert: auf beiden Geräten dasselbe Ergebnis.
     if (x && y && x.at === y.at)
-      item = { ...x, done: x.done || y.done, gone: x.gone || y.gone };
+      item = {
+        ...x,
+        ...("done" in x && { done: x.done || y.done }),
+        gone: x.gone || y.gone,
+      };
     if (item.gone && now - item.at > keepGone) continue;
     merged[id] = item;
   }

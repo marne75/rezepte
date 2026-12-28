@@ -616,8 +616,8 @@ export async function editor(app, id) {
     await dropDraft();
     if (current && current.rev !== startRev) {
       // Während des Bearbeitens kam eine andere Fassung an. Zählt nur, wenn
-      // sich mehr als Favorit oder Hochlade-Stand geändert hat.
-      const core = ({ favorite, published, updatedAt, ...rest }) =>
+      // sich mehr als Favorit, Tagebuch oder Hochlade-Stand geändert hat.
+      const core = ({ favorite, published, diary, updatedAt, ...rest }) =>
         JSON.stringify(rest);
       if (core(current.recipe) !== core(original) || draft) {
         if (
@@ -632,6 +632,7 @@ export async function editor(app, id) {
       }
       tidy.favorite = current.recipe.favorite;
       tidy.published = current.recipe.published;
+      tidy.diary = current.recipe.diary ?? [];
     }
     await store.save(tidy);
     navigator.storage?.persist?.();

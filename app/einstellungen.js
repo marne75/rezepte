@@ -1,6 +1,8 @@
 import { button, confirmDialog, field, h, icon, notice } from "./dom.js";
+import { mergeItems, readItems } from "./einkauf.js";
 import { createGitHub, toBase64 } from "./github.js";
 import { readRecipe } from "./modell.js";
+import { readPlan } from "./wochenplan.js";
 
 const defaults = { publicRepo: "rezepte", privateRepo: "rezeptsammlung" };
 const tokenLink =
@@ -198,7 +200,7 @@ function connectedPanel(app) {
   );
 }
 
-async function exportBackup(app) {
+export async function backupData(app) {
   const entries = (await app.store.all()).filter((entry) => !entry.purged);
   const photos = {};
   for (const { recipe } of entries) {
@@ -209,18 +211,25 @@ async function exportBackup(app) {
         new Uint8Array(await blob.arrayBuffer()),
       );
   }
-  const data = {
+  return {
     format: "rezeptwerkstatt",
     version: 1,
     recipes: entries.map((entry) => entry.recipe),
     photos,
+    shopping: (await app.store.list()).items,
+    plan: (await app.store.list("wochenplan")).items,
   };
+}
+
+export async function exportBackup(app) {
+  const data = await backupData(app);
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(data)], { type: "application/json" }),
   );
   const day = new Date().toISOString().slice(0, 10);
   h("a", { href: url, download: `rezepte-${day}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  await app.store.setValue("sicherung", Date.now());
 }
 
 export async function importBackup(store, content) {
@@ -233,7 +242,12 @@ export async function importBackup(store, content) {
   for (const recipe of recipes) {
     const existing = await store.get(recipe.id);
     // Vorhandene Rezepte nur durch neuere Fassungen ersetzen.
-    if (existing && existing.recipe.updatedAt >= recipe.updatedAt) continue;
+    if (
+      existing &&
+      !existing.purged &&
+      existing.recipe.updatedAt >= recipe.updatedAt
+    )
+      continue;
     const photo = recipe.photoId && data.photos?.[recipe.photoId];
     if (typeof photo === "string") {
       const bytes = Uint8Array.from(atob(photo), (char) => char.charCodeAt(0));
@@ -245,10 +259,18 @@ export async function importBackup(store, content) {
     await store.save(recipe);
     count++;
   }
+  // Einkaufsliste und Wochenplan nur ergänzen, nie überschreiben.
+  for (const [name, items] of [
+    ["einkauf", readItems(data.shopping)],
+    ["wochenplan", readPlan(data.plan)],
+  ])
+    if (Object.keys(items).length)
+      await store.changeList((current) => mergeItems(current, items), name);
   return count;
 }
 
-function backupPanel(app) {
+async function backupPanel(app) {
+  const last = await app.store.value("sicherung");
   const file = h("input", {
     type: "file",
     accept: ".json,application/json",
@@ -283,13 +305,25 @@ function backupPanel(app) {
     h(
       "p",
       {},
-      "Speichert alle Rezepte mit Fotos in einer Datei. Der Zugangsschlüssel ist nicht enthalten.",
+      "Speichert die ganze Sammlung in einer Datei: Rezepte, Fotos, Kochtagebuch, Wochenplan und Einkaufsliste. Der Zugangsschlüssel ist nicht enthalten.",
+    ),
+    h(
+      "p",
+      { class: "hinweis" },
+      last
+        ? `Zuletzt gesichert am ${new Date(last).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })}.`
+        : "Auf diesem Gerät noch nie gesichert.",
+      " Beim Einlesen bleibt alles erhalten, was neuer ist.",
     ),
     file,
     h(
       "div",
       { class: "knopfreihe" },
-      button("Sicherung speichern", () => exportBackup(app)),
+      button("Sicherung speichern", async () => {
+        await exportBackup(app);
+        notice("Sicherung gespeichert. Du findest sie bei deinen Downloads.");
+        app.render({ keepScroll: true });
+      }),
       button("Sicherung einlesen", () => file.click()),
     ),
   );
@@ -362,7 +396,7 @@ export async function settingsView(app) {
       { class: "editor" },
       h("h1", {}, "Einstellungen"),
       app.connection ? connectedPanel(app) : connectForm(app),
-      backupPanel(app),
+      await backupPanel(app),
       await trashPanel(app),
     ),
   ];

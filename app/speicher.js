@@ -58,28 +58,30 @@ export function createStore(db) {
           id,
           (old) => old && { ...old, baseSha: null, dirty: true },
         );
-      await db.update(
-        "werte",
-        "einkauf",
-        (old) => old && { ...old, sha: null, dirty: true },
-      );
+      for (const name of ["einkauf", "wochenplan"])
+        await db.update(
+          "werte",
+          name,
+          (old) => old && { ...old, sha: null, dirty: true },
+        );
     },
-    async list() {
-      const entry = await db.get("werte", "einkauf");
+    // Einkaufsliste und Wochenplan: Listen, die je Eintrag abgeglichen werden.
+    async list(name = "einkauf") {
+      const entry = await db.get("werte", name);
       return entry ?? { items: {}, rev: 0, dirty: false, sha: null };
     },
-    changeList: (change) =>
-      db.update("werte", "einkauf", (old) => ({
-        id: "einkauf",
+    changeList: (change, name = "einkauf") =>
+      db.update("werte", name, (old) => ({
+        id: name,
         items: change(old?.items ?? {}),
         rev: (old?.rev ?? 0) + 1,
         dirty: true,
         sha: old?.sha ?? null,
       })),
-    markListSynced: (rev, sha) =>
+    markListSynced: (rev, sha, name = "einkauf") =>
       db.update(
         "werte",
-        "einkauf",
+        name,
         (old) => old && { ...old, sha, dirty: old.rev !== rev },
       ),
     photo: async (id) => (await db.get("fotos", id))?.blob ?? null,

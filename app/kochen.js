@@ -1,8 +1,9 @@
 // Kochansicht: ein Schritt pro Bildschirm. Weiter geht es nur über die beiden
 // großen Knöpfe, nie durch Wischen, damit mit nassen Fingern nichts verrutscht.
-import { button, h, icon } from "./dom.js";
+import { button, h, icon, notice } from "./dom.js";
 import { formatSeconds } from "./modell.js";
 import { scaleAmount } from "./mengen.js";
+import { diaryDialog, lastNote } from "./tagebuch.js";
 import { startTimer } from "./timer.js";
 
 // Zeitangaben im Text, zum Beispiel „45 Minuten“ oder „20 bis 25 Min.“.
@@ -48,9 +49,13 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
   const progress = h("p", { class: "fortschritt", "aria-live": "polite" });
   const link = `#/kochen/${recipe.id}`;
 
-  function move(by) {
+  async function move(by) {
     if (index + by > last) {
       app.store.removeValue(key);
+      if (await diaryDialog(app, recipe.id))
+        notice("Im Kochtagebuch gespeichert.");
+      // Inzwischen woanders hingegangen: nicht zurückholen.
+      if (location.hash !== link) return;
       app.go(`#/rezept/${recipe.id}`);
       return;
     }
@@ -73,6 +78,7 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
     next.lastChild.textContent = index === last ? "Fertig" : "Weiter";
     box.replaceChildren(
       ...[
+        index === 0 && lastNote(recipe),
         h("h1", {}, title),
         step.text && h("p", { class: "kochtext" }, step.text),
         step.device && deviceStrip(step.device),

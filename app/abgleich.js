@@ -4,6 +4,7 @@
 import { listPath, mergeItems, readItems } from "./einkauf.js";
 import { gitSha, utf8 } from "./github.js";
 import { newId, readRecipe } from "./modell.js";
+import { planPath, readPlan } from "./wochenplan.js";
 
 const recipePath = (id) => `rezepte/${id}.json`;
 export const photoPath = (id) => `fotos/${id}.jpg`;
@@ -127,40 +128,47 @@ async function push(store, api, repo, files, result) {
   }
 }
 
-async function syncList(store, api, repo, files, result) {
-  const local = await store.list();
-  const sha = files.get(listPath) ?? null;
+const lists = [
+  { name: "einkauf", path: listPath, read: readItems, label: "Einkaufsliste" },
+  { name: "wochenplan", path: planPath, read: readPlan, label: "Wochenplan" },
+];
+async function syncList(store, api, repo, files, result, list) {
+  const { name, path, read, label } = list;
+  const local = await store.list(name);
+  const sha = files.get(path) ?? null;
   if (sha === local.sha && !local.dirty) return;
   let remote = {};
   if (sha) {
     try {
-      remote = readItems(
+      remote = read(
         JSON.parse(new TextDecoder().decode(await api.blob(repo, sha))),
       );
     } catch (error) {
       if (error.status !== undefined) throw error;
-      result.unreadable.push(listPath);
+      result.unreadable.push(path);
       return;
     }
   }
   const before = JSON.stringify(mergeItems(local.items, {}));
-  const { items, rev } = await store.changeList((current) =>
-    mergeItems(current, remote),
+  const { items, rev } = await store.changeList(
+    (current) => mergeItems(current, remote),
+    name,
   );
   const merged = JSON.stringify(items);
   if (merged !== before) result.received++;
   if (sha && merged === JSON.stringify(mergeItems(remote, {})))
-    await store.markListSynced(rev, sha);
+    await store.markListSynced(rev, sha, name);
   else
     await store.markListSynced(
       rev,
       await api.put(
         repo,
-        listPath,
+        path,
         utf8(JSON.stringify(items, null, 1) + "\n"),
         sha,
-        "Einkaufsliste gespeichert",
+        `${label} gespeichert`,
       ),
+      name,
     );
 }
 
@@ -183,7 +191,8 @@ export async function synchronize(store, api, repo) {
       result.unreadable = [];
       await pull(store, api, repo, files, result);
       await push(store, api, repo, files, result);
-      await syncList(store, api, repo, files, result);
+      for (const list of lists)
+        await syncList(store, api, repo, files, result, list);
       await fetchPhotos(store, api, repo, files);
       return result;
     } catch (error) {

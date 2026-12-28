@@ -10,15 +10,21 @@ import {
 import { addToListDialog, shoppingView } from "./einkaufsliste.js";
 import { visibleItems } from "./einkauf.js";
 import { importView } from "./einlesen.js";
+import { lowTemperatureView } from "./niedrigtemperatur-ansicht.js";
+import { recipeWarnings } from "./pruefung.js";
+import { diaryPanel, starText } from "./tagebuch.js";
+import { pantryView } from "./vorratsansicht.js";
+import { planDialog, weekView } from "./wochenansicht.js";
 import { cookView, keepAwake } from "./kochen.js";
 import { scaleAmount } from "./mengen.js";
 import { initTimers } from "./timer.js";
 import { asCopy, synchronize } from "./abgleich.js";
 import { exampleRecipe } from "./beispiel.js";
 import { editor } from "./bearbeiten.js";
-import { settingsView } from "./einstellungen.js";
+import { exportBackup, settingsView } from "./einstellungen.js";
 import { createGitHub } from "./github.js";
 import {
+  averageStars,
   categories,
   deviceIssues,
   formatMinutes,
@@ -48,6 +54,18 @@ const app = {
     app.connection
       ? siteFor(app.connection.owner, app.connection.publicRepo)
       : null,
+  // Alle Rezepte, die nicht im Papierkorb liegen.
+  recipes: async () =>
+    (await app.store.all())
+      .filter((entry) => !entry.purged && entry.recipe.deletedAt === null)
+      .map((entry) => entry.recipe)
+      .sort((a, b) => a.title.localeCompare(b.title, "de")),
+  backBar: () =>
+    h(
+      "nav",
+      { class: "leiste" },
+      h("a", { class: "zurueck", href: "#/" }, icon("back"), "Alle Rezepte"),
+    ),
   go(hash) {
     location.hash = hash;
   },
@@ -183,10 +201,7 @@ async function runSync() {
 const filter = { query: "", category: "" };
 
 async function homeView() {
-  const recipes = (await app.store.all())
-    .filter((entry) => !entry.purged && entry.recipe.deletedAt === null)
-    .map((entry) => entry.recipe)
-    .sort((a, b) => a.title.localeCompare(b.title, "de"));
+  const recipes = await app.recipes();
   const openItems = visibleItems((await app.store.list()).items).filter(
     (item) => !item.done,
   ).length;
@@ -216,7 +231,16 @@ async function homeView() {
       iconButton("Einstellungen", "gear", () => app.go("#/einstellungen")),
     ),
   );
-  if (!recipes.length) return [header, emptyState(), syncBadge()];
+  const more = h(
+    "nav",
+    { class: "schnell", "aria-label": "Planen und nachschlagen" },
+    [
+      ["#/woche", "calendar", "Wochenplan"],
+      ["#/vorrat", "pot", "Was kann ich kochen?"],
+      ["#/sanft-garen", "thermometer", "Sanft garen"],
+    ].map(([href, symbol, label]) => h("a", { href }, icon(symbol), label)),
+  );
+  if (!recipes.length) return [header, emptyState(), more, syncBadge()];
 
   const used = categories.filter((name) =>
     recipes.some((recipe) => recipe.category === name),
@@ -272,6 +296,8 @@ async function homeView() {
   show();
   return [
     header,
+    await backupReminder(recipes.length),
+    more,
     h(
       "div",
       { class: "werkzeugleiste" },
@@ -301,11 +327,35 @@ async function homeView() {
   ];
 }
 
+// Ohne Abgleich gibt es die Rezepte nur hier. Dann ab und zu erinnern.
+async function backupReminder(count) {
+  if (app.connection?.privateRepo || count < 3) return null;
+  const last = await app.store.value("sicherung");
+  if (last && Date.now() - last < 30 * 86400000) return null;
+  return h(
+    "div",
+    { class: "erinnerung" },
+    h(
+      "p",
+      {},
+      last
+        ? "Deine letzte Sicherung ist über einen Monat alt."
+        : "Deine Rezepte liegen nur auf diesem Gerät. Sichere sie als Datei.",
+    ),
+    button("Jetzt sichern", async () => {
+      await exportBackup(app);
+      notice("Sicherung gespeichert. Du findest sie bei deinen Downloads.");
+      render({ keepScroll: true });
+    }),
+  );
+}
+
 const totalMinutes = (recipe) =>
   (recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0);
 
 function card(recipe) {
   const minutes = totalMinutes(recipe);
+  const average = averageStars(recipe);
   return h(
     "li",
     {},
@@ -327,6 +377,14 @@ function card(recipe) {
         h(
           "p",
           { class: "marken" },
+          average !== null &&
+            h(
+              "span",
+              { class: "bewertung" },
+              icon("star"),
+              h("b", { class: "unsichtbar" }, "Bewertung "),
+              starText(average),
+            ),
           recipe.favorite && h("span", {}, icon("heart"), "Favorit"),
           recipe.published && h("span", {}, icon("check"), "Für Bosch online"),
         ),
@@ -466,6 +524,16 @@ async function recipeView(id) {
                 kind: "haupt",
                 symbol: "clock",
               }),
+              button(
+                "In den Wochenplan",
+                () =>
+                  planDialog(
+                    app,
+                    recipe,
+                    wanted.get(recipe.id) ?? recipe.servings,
+                  ),
+                { symbol: "calendar" },
+              ),
             ),
           h(
             "dl",
@@ -565,6 +633,7 @@ async function recipeView(id) {
             ),
         ),
       ),
+      diaryPanel(app, recipe),
       await boschPanel(recipe, change),
       h(
         "div",
@@ -572,7 +641,7 @@ async function recipeView(id) {
         button(
           "Kopie anlegen",
           async () => {
-            const copy = asCopy(recipe, "Kopie");
+            const copy = { ...asCopy(recipe, "Kopie"), diary: [] };
             await app.store.save(copy);
             scheduleSync();
             app.go(`#/bearbeiten/${copy.id}`);
@@ -847,13 +916,75 @@ async function uploadDialog(recipe, change) {
     const withDevice = h("input", {
       type: "checkbox",
       checked: hasDevice && recipe.published?.withDevice !== false,
+      onchange: () => check(),
     });
+    const hints = h("div", { class: "pruefung", "aria-live": "polite" });
+    // Gesperrt wird nur, was fehlt oder am Gerät nicht geht. Alles andere
+    // sind Hinweise, mit denen man trotzdem hochladen kann.
+    function check() {
+      const useDevice = hasDevice && withDevice.checked;
+      const blocked = publishIssues(recipe, useDevice);
+      const warnings = useDevice ? recipeWarnings(recipe) : [];
+      const found = blocked.length + warnings.length > 0;
+      const [state, title] = blocked.length
+        ? ["ist-gesperrt", "Das muss noch geändert werden"]
+        : warnings.length
+          ? [
+              "ist-hinweis",
+              `${warnings.length} ${warnings.length === 1 ? "Stelle" : "Stellen"} zum Nachsehen`,
+            ]
+          : ["ist-gut", useDevice ? "Geprüft, nichts aufgefallen" : "Bereit"];
+      hints.className = `pruefung ${state}`;
+      hints.replaceChildren(
+        ...[
+          h("h3", {}, icon(found ? "warning" : "check"), title),
+          !found &&
+            !useDevice &&
+            h(
+              "p",
+              {},
+              "Werkzeug, Stufe, Temperatur und Zeit wählt die Bosch-App.",
+            ),
+          found &&
+            h(
+              "ul",
+              {},
+              blocked.map((text) => h("li", {}, text)),
+              warnings.map(({ index, title, text }) =>
+                h(
+                  "li",
+                  {},
+                  h(
+                    "b",
+                    {},
+                    `Schritt ${index + 1}${title ? `, ${title}` : ""}: `,
+                  ),
+                  text,
+                ),
+              ),
+            ),
+          found &&
+            button(
+              "Rezept bearbeiten",
+              () => {
+                close();
+                app.go(`#/bearbeiten/${recipe.id}`);
+              },
+              { symbol: "edit" },
+            ),
+        ].filter(Boolean),
+      );
+      send.disabled = blocked.length > 0;
+      send.lastChild.textContent =
+        found && !blocked.length ? "Trotzdem hochladen" : "Hochladen";
+    }
     const own = h("input", { type: "checkbox" });
     const problems = h("div", { class: "fehler", role: "alert" });
     const send = button("Hochladen", start, {
       kind: "haupt",
       symbol: "upload",
     });
+    check();
     async function start() {
       const useDevice = hasDevice && withDevice.checked;
       const issues = publishIssues(recipe, useDevice);
@@ -883,7 +1014,7 @@ async function uploadDialog(recipe, change) {
       h(
         "p",
         {},
-        "Jeder mit dem Link kann die Seite lesen: Name, Beschreibung, Zutaten, Schritte und Foto. Notizen und Quelle bleiben privat.",
+        "Jeder mit dem Link kann die Seite lesen: Name, Beschreibung, Zutaten, Schritte und Foto. Notizen, Kochtagebuch und Quelle bleiben privat.",
       ),
       hasDevice &&
         h(
@@ -916,6 +1047,7 @@ async function uploadDialog(recipe, change) {
           ),
         ),
       ),
+      hints,
       problems,
       h(
         "div",
@@ -942,7 +1074,7 @@ async function uploadDialog(recipe, change) {
 // ---------- Navigation ----------
 // Beim Tippen, in offenen Fenstern und beim Kochen nichts neu zeichnen.
 const isBusy = () =>
-  /^#\/(neu|bearbeiten|einlesen|kochen)/.test(location.hash) ||
+  /^#\/(neu|bearbeiten|einlesen|kochen|vorrat)/.test(location.hash) ||
   document.querySelector("dialog[open]") !== null ||
   (document.activeElement?.matches("input, textarea, select") ?? false);
 const scrollPositions = new Map();
@@ -967,6 +1099,9 @@ async function render({ keepScroll = false } = {}) {
       content = await importView(app, shared);
       shared = "";
     } else if (page === "einkauf") content = await shoppingView(app);
+    else if (page === "woche") content = await weekView(app);
+    else if (page === "vorrat") content = await pantryView(app);
+    else if (page === "sanft-garen") content = lowTemperatureView(app);
     else if (page === "kochen") {
       const entry = await app.store.get(id);
       content =

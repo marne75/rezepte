@@ -14,7 +14,7 @@ const numeral = new RegExp(
   "g",
 );
 
-function toNumber(value) {
+export function toNumber(value) {
   const last = value.at(-1);
   if (fractions[last])
     return (
