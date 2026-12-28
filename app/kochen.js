@@ -3,23 +3,17 @@
 import { button, h, icon, notice } from "./dom.js";
 import { explanation } from "./erklaerungen-ansicht.js";
 import { formatSeconds } from "./modell.js";
-import { scaleAmount } from "./mengen.js";
+import { durations, scaleAmount } from "./mengen.js";
 import { stepIngredients } from "./schrittzutaten.js";
 import { diaryDialog, lastNote } from "./tagebuch.js";
 import { startTimer } from "./timer.js";
 
 // Zeitangaben im Text, zum Beispiel „45 Minuten“ oder „20 bis 25 Min.“.
 export function timesInText(text) {
-  const found = [];
-  const pattern =
-    /(\d+)(?:\s*(?:-|–|bis)\s*\d+)?\s*(Std\.?|Stunden?|Min\.?|Minuten?|Sek\.?|Sekunden?)(?![\p{L}])/giu;
-  for (const [, amount, unit] of text.matchAll(pattern)) {
-    const factor = /^st/i.test(unit) ? 3600 : /^m/i.test(unit) ? 60 : 1;
-    const seconds = Number(amount) * factor;
-    if (seconds > 0 && seconds <= 43200 && !found.includes(seconds))
-      found.push(seconds);
-  }
-  return found.slice(0, 3);
+  const found = durations(text)
+    .map(([from]) => from)
+    .filter((seconds) => seconds > 0 && seconds <= 43200);
+  return [...new Set(found)].slice(0, 3);
 }
 
 let wakeLock = null;

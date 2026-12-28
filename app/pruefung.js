@@ -1,6 +1,7 @@
 // Prüfung vor dem Hochladen: Was der Bosch-Converter raten müsste oder was
 // sich widerspricht. Das sind Hinweise; gesperrt wird nur, was der Cookit nach
 // dem Handbuch nicht kann (deviceIssues in modell.js).
+import { durations } from "./mengen.js";
 import { formatSeconds } from "./modell.js";
 import { suggest, suggestionText } from "./vorschlaege.js";
 
@@ -13,16 +14,6 @@ const working =
 const animal =
   /fleisch|hähnchen|huhn|hühn|pute|geflügel|\bente|schwein|rind|lamm|kalb|hack|fisch|lachs|kabeljau|garnele/;
 
-const unitSeconds = (unit) =>
-  /^st/i.test(unit) ? 3600 : /^m/i.test(unit) ? 60 : 1;
-function timeRanges(text) {
-  const pattern =
-    /(\d+)(?:\s*(?:-|–|bis)\s*(\d+))?\s*(Std\.?|Stunden?|Min\.?|Minuten?|Sek\.?|Sekunden?)(?![\p{L}])/giu;
-  return [...text.matchAll(pattern)].map(([, from, to, unit]) => [
-    Number(from) * unitSeconds(unit),
-    Number(to ?? from) * unitSeconds(unit),
-  ]);
-}
 const numbers = (text, pattern) =>
   [...text.matchAll(pattern)].map((match) => [
     Number(match[1]),
@@ -67,7 +58,7 @@ export function stepWarnings(step) {
       warnings.push(
         `Im Text steht eine andere Stufe als in der Einstellung (Stufe ${device.speed}).`,
       );
-    if (device.seconds !== null && outside(device.seconds, timeRanges(text)))
+    if (device.seconds !== null && outside(device.seconds, durations(text)))
       warnings.push(
         `Im Text steht eine andere Zeit als in der Einstellung (${formatSeconds(device.seconds)}).`,
       );
