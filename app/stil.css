@@ -1111,7 +1111,7 @@ a.knopf {
 .treffer .komplett {
   border-color: var(--gruen);
 }
-.treffer h2 {
+.treffer h3 {
   font-size: 1.22rem;
 }
 .alles-da {
@@ -1212,6 +1212,7 @@ a.knopf {
 .pruefung.ist-hinweis {
   background: var(--warn-matt);
 }
+.pruefung h2,
 .pruefung h3 {
   display: flex;
   align-items: center;
@@ -1582,6 +1583,79 @@ a.knopf {
 }
 .gleich {
   margin-top: 1.2rem;
+}
+
+/* Vorrat, Vorkochen, Versuche */
+dialog .beleg {
+  white-space: normal;
+}
+ol.wissensliste {
+  list-style: none;
+  padding: 0;
+}
+.frist {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border-radius: 1rem;
+  background: var(--gruen-matt);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+.frist.ist-bald,
+.frist.ist-pruefen {
+  background: #fbe3b3;
+  color: #4a2c00;
+}
+.frist.ist-gesperrt {
+  background: var(--rot);
+  color: var(--flaeche);
+}
+.portionsliste li {
+  grid-template-columns: 1fr auto;
+  row-gap: 0.5rem;
+}
+.portionsliste .knopfreihe {
+  grid-column: 1 / -1;
+}
+.regeln {
+  display: grid;
+  gap: 0.9rem;
+}
+.regeln dt {
+  font-weight: 650;
+}
+.nummer {
+  min-width: 1.6rem;
+  color: var(--gruen);
+  font: 750 1.5rem/1 var(--titel);
+}
+.versuchsliste {
+  display: grid;
+  gap: 0.8rem;
+}
+.versuchsliste > li {
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--linie);
+  border-radius: 0.9rem;
+  background: var(--flaeche);
+}
+.versuchsliste .ist-beste {
+  border: 2px solid var(--gruen);
+}
+.versuchsliste small {
+  color: var(--leise);
+  font: 400 0.9rem/1.4 system-ui;
+}
+.versuch {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: 0.5rem;
+}
+.versuch + .versuch {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--linie);
 }
 
 /* Feste Leiste: am Handy unten, sonst oben */

@@ -1,8 +1,10 @@
 import { button, confirmDialog, field, h, icon, notice } from "./dom.js";
 import { mergeItems, readItems } from "./einkauf.js";
 import { createGitHub, toBase64 } from "./github.js";
+import { readStock } from "./bestand.js";
 import { readMenus } from "./menue.js";
 import { readRecipe } from "./modell.js";
+import { readTrials } from "./versuche.js";
 import { readPlan } from "./wochenplan.js";
 
 const defaults = { publicRepo: "rezepte", privateRepo: "rezeptsammlung" };
@@ -220,6 +222,8 @@ export async function backupData(app) {
     shopping: (await app.store.list()).items,
     plan: (await app.store.list("wochenplan")).items,
     menus: (await app.store.list("menues")).items,
+    stock: (await app.store.list("vorraete")).items,
+    trials: (await app.store.list("versuche")).items,
   };
 }
 
@@ -261,11 +265,13 @@ export async function importBackup(store, content) {
     await store.save(recipe);
     count++;
   }
-  // Einkaufsliste, Wochenplan und Menüs nur ergänzen, nie überschreiben.
+  // Einkaufsliste, Pläne, Vorrat und Versuche nur ergänzen, nie überschreiben.
   for (const [name, items] of [
     ["einkauf", readItems(data.shopping)],
     ["wochenplan", readPlan(data.plan)],
     ["menues", readMenus(data.menus)],
+    ["vorraete", readStock(data.stock)],
+    ["versuche", readTrials(data.trials)],
   ])
     if (Object.keys(items).length)
       await store.changeList((current) => mergeItems(current, items), name);
@@ -308,7 +314,7 @@ async function backupPanel(app) {
     h(
       "p",
       {},
-      "Speichert die ganze Sammlung in einer Datei: Rezepte, Fotos, Kochtagebuch, Wochenplan, Menüs und Einkaufsliste. Der Zugangsschlüssel ist nicht enthalten.",
+      "Speichert die ganze Sammlung in einer Datei: Rezepte, Fotos, Kochtagebuch, Wochenplan, Menüs, Vorrat, Versuche und Einkaufsliste. Der Zugangsschlüssel ist nicht enthalten.",
     ),
     h(
       "p",

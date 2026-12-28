@@ -1,4 +1,5 @@
 // Menü zusammenstellen: Gerichte, Essenszeit, Zeitplan und Einkaufsliste.
+import { availableNames, stockList } from "./bestand.js";
 import {
   button,
   confirmDialog,
@@ -24,6 +25,7 @@ import {
 } from "./menue.js";
 import { formatMinutes, newId } from "./modell.js";
 import { inPantry } from "./vorrat.js";
+import { storeDialog } from "./vorkochen-ansicht.js";
 import { pickRecipe, readServings, servingsInput } from "./wochenansicht.js";
 import { addDays, dayOf, formatDay } from "./wochenplan.js";
 
@@ -34,13 +36,13 @@ const changeMenus = async (app, change) => {
 };
 const dayAndTime = (menu) => `${formatDay(menu.day)}, ${menu.time} Uhr`;
 
-export async function createMenu(app, recipe) {
+export async function createMenu(app, recipe, title = "") {
   const id = newId();
   const now = new Date();
   // Nach 17 Uhr ist das Abendessen von heute meist schon gelaufen.
   const day = now.getHours() < 17 ? dayOf(now) : addDays(dayOf(now), 1);
   const menu = {
-    title: "",
+    title,
     day,
     time: "19:00",
     persons: 4,
@@ -370,7 +372,7 @@ async function shoppingBlock(app, menu, byId, change) {
         "Hier stehen alle Zutaten mit Mengen, sobald Gerichte dabei sind.",
       ),
     ];
-  const pantry = (await app.store.value("vorrat")) ?? [];
+  const pantry = availableNames((await app.store.list(stockList)).items);
   const inStock = new Map(
     lines.map(({ key, name }) => [key, inPantry(name, pantry)]),
   );
@@ -461,6 +463,7 @@ export async function menuView(app, id) {
   const dishes = h("section", { class: "block" });
   const plan = h("section", { class: "block" });
   const shopping = h("section", { class: "block" });
+  const storing = h("section", { class: "block" });
   const change = async (changes, { quiet = false } = {}) => {
     await changeMenus(app, (menus) =>
       changeItem(menus, id, changes(menus[id])),
@@ -501,6 +504,35 @@ export async function menuView(app, id) {
     ]);
     fill(plan, planBlock(app, menu, byId, change));
     fill(shopping, await shoppingBlock(app, menu, byId, change));
+    const cooked = menu.dishes.filter(({ recipeId }) => byId.has(recipeId));
+    storing.hidden = !cooked.length;
+    fill(storing, [
+      h("h2", {}, "Nach dem Kochen"),
+      h(
+        "p",
+        {},
+        "Bleibt etwas übrig, oder hast du vorgekocht? Lagere die Portionen mit Datum ein.",
+      ),
+      h(
+        "div",
+        { class: "knopfreihe" },
+        cooked.map((dish) => {
+          const recipe = byId.get(dish.recipeId);
+          return button(
+            `${recipe.title} einlagern`,
+            () =>
+              storeDialog(
+                app,
+                recipe,
+                menu.title === "Kochtag" && dish.servings
+                  ? Math.round(dish.servings)
+                  : 2,
+              ),
+            { symbol: "pot" },
+          );
+        }),
+      ),
+    ]);
   }
   function dishRow(dish) {
     const recipe = byId.get(dish.recipeId);
@@ -622,6 +654,7 @@ export async function menuView(app, id) {
       dishes,
       plan,
       shopping,
+      storing,
       h(
         "div",
         { class: "knopfreihe" },

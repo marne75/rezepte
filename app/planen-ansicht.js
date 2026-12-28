@@ -1,6 +1,7 @@
 // „Planen“: Menüs und Woche auf einer Seite.
 import { button, dialog, h, icon } from "./dom.js";
 import { createMenu, menuDialog, menuLists } from "./menue-ansicht.js";
+import { storeDialog } from "./vorkochen-ansicht.js";
 import { planDialog, weekPart } from "./wochenansicht.js";
 
 export async function planView(app) {
@@ -16,9 +17,8 @@ export async function planView(app) {
         kind: "haupt",
         symbol: "plus",
       }),
-      button("Was kann ich kochen?", () => app.go("#/vorrat"), {
-        symbol: "pot",
-      }),
+      button("Vorrat", () => app.go("#/vorrat"), { symbol: "pot" }),
+      button("Vorkochen", () => app.go("#/vorkochen"), { symbol: "copy" }),
     ),
     coming
       ? [h("h2", {}, "Geplante Menüs"), coming]
@@ -56,6 +56,12 @@ export async function scheduleDialog(app, recipe, servings) {
         "In ein Menü",
         "Mit anderen Gerichten, Essenszeit und Zeitplan",
       ),
+      option(
+        "vorrat",
+        "pot",
+        "Portionen einlagern",
+        "Schon gekocht: mit Datum in Kühlschrank oder Gefrierfach",
+      ),
       h(
         "div",
         { class: "knopfreihe" },
@@ -65,4 +71,5 @@ export async function scheduleDialog(app, recipe, servings) {
   });
   if (choice === "tag") await planDialog(app, recipe, servings);
   if (choice === "menue") await menuDialog(app, recipe);
+  if (choice === "vorrat") await storeDialog(app, recipe);
 }

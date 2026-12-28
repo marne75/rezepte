@@ -1,10 +1,12 @@
 // Abgleich der Sammlung mit dem privaten GitHub-Bereich.
 // Grundsatz: Es geht nichts verloren. Wurde ein Rezept auf zwei Geräten
 // geändert, gewinnt die neuere Fassung, die andere bleibt als Kopie.
+import { readStock, stockList, stockPath } from "./bestand.js";
 import { listPath, mergeItems, readItems } from "./einkauf.js";
 import { gitSha, utf8 } from "./github.js";
 import { menuPath, readMenus } from "./menue.js";
 import { newId, readRecipe } from "./modell.js";
+import { readTrials, trialList, trialPath } from "./versuche.js";
 import { planPath, readPlan } from "./wochenplan.js";
 
 const recipePath = (id) => `rezepte/${id}.json`;
@@ -133,6 +135,8 @@ const lists = [
   { name: "einkauf", path: listPath, read: readItems, label: "Einkaufsliste" },
   { name: "wochenplan", path: planPath, read: readPlan, label: "Wochenplan" },
   { name: "menues", path: menuPath, read: readMenus, label: "Menüs" },
+  { name: stockList, path: stockPath, read: readStock, label: "Vorrat" },
+  { name: trialList, path: trialPath, read: readTrials, label: "Versuche" },
 ];
 async function syncList(store, api, repo, files, result, list) {
   const { name, path, read, label } = list;

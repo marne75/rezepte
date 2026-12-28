@@ -19,6 +19,10 @@ import { recipeWarnings } from "./pruefung.js";
 import { diaryPanel, starText } from "./tagebuch.js";
 import { textureView } from "./texturen-ansicht.js";
 import { compareView, variantsPanel } from "./vergleich-ansicht.js";
+import { lessonView } from "./lernen-ansicht.js";
+import { newSeriesFor, trialsPanel, trialsView } from "./versuche-ansicht.js";
+import { batchView, storeDialog } from "./vorkochen-ansicht.js";
+import { moveOldPantry } from "./bestand.js";
 import { helpView, knowledgeView, techniqueView } from "./wissen-ansicht.js";
 import { pantryView } from "./vorratsansicht.js";
 import { cookView, keepAwake } from "./kochen.js";
@@ -622,6 +626,7 @@ async function recipeView(id) {
       ),
       diaryPanel(app, recipe),
       variantsPanel(recipe, await app.recipes()),
+      await trialsPanel(app, recipe),
       await boschPanel(recipe, change),
       h(
         "div",
@@ -657,6 +662,9 @@ async function recipeView(id) {
           },
           { symbol: "compare" },
         ),
+        button("Versuchsreihe", () => newSeriesFor(app, recipe), {
+          symbol: "flask",
+        }),
         button(
           "Löschen",
           async () => {
@@ -1110,6 +1118,9 @@ async function render({ keepScroll = false } = {}) {
     } else if (page === "einkauf") content = await shoppingView(app);
     else if (page === "planen" || page === "woche" || (page === "menue" && !id))
       content = await planView(app);
+    else if (page === "vorkochen") content = await batchView(app);
+    else if (page === "lernen") content = lessonView(app, id);
+    else if (page === "versuche") content = await trialsView(app, id);
     else if (page === "vorrat") content = await pantryView(app);
     else if (page === "menue") content = await menuView(app, id);
     else if (page === "wissen") content = knowledgeView(app);
@@ -1129,6 +1140,7 @@ async function render({ keepScroll = false } = {}) {
           (await cookView(app, entry.recipe, {
             factor: factorFor(entry.recipe),
             deviceStrip,
+            store: storeDialog,
           }))) ||
         missingView();
     } else if (page === "einstellungen") content = await settingsView(app);
@@ -1148,6 +1160,9 @@ async function render({ keepScroll = false } = {}) {
   if (run !== renderCount) return;
   const position = window.scrollY;
   navigation.show(page);
+  // Alte Meldungen würden beim Kochen „Beenden“ verdecken.
+  if (page === "kochen" && hash !== shownHash)
+    document.getElementById("meldung").replaceChildren();
   navigation.recount();
   view.className = page || "start";
   view.replaceChildren(...[content].flat().filter(Boolean));
@@ -1194,6 +1209,7 @@ async function start() {
     );
     return;
   }
+  await moveOldPantry(app.store, newId);
   app.connection = await app.store.value("verbindung");
   const query = new URLSearchParams(location.search);
   if (["titel", "text", "link"].some((name) => query.has(name))) {

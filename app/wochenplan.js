@@ -1,4 +1,6 @@
-// Wochenplan als reine Daten: { id: { day, recipeId, title, servings, at, gone } }.
+// Wochenplan als reine Daten:
+// { id: { day, recipeId, title, servings, stock, at, gone } }. „stock“ ist der
+// Eintrag im Vorrat, wenn das Essen schon vorgekocht ist.
 // Abgeglichen wie die Einkaufsliste: Je Eintrag gewinnt die neuere Änderung.
 import { isId } from "./modell.js";
 import { scaleAmount, toNumber } from "./mengen.js";
@@ -24,6 +26,7 @@ export function readPlan(value) {
         item.servings <= 999
           ? item.servings
           : null,
+      ...(isId(item.stock) && { stock: item.stock }),
       at: Number.isFinite(item.at) ? item.at : 0,
       gone: item.gone === true,
     };

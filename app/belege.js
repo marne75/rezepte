@@ -19,6 +19,41 @@ export const evidence = {
     country: "Amtlich",
     link: "https://www.bfr.bund.de/cm/350/verbrauchertipps-schutz-vor-lebensmittelbedingten-erkrankungen-durch-bakterielle-toxine.pdf",
   },
+  mealPrep: {
+    name: "Bundesinstitut für Risikobewertung, Vorkochen für mehrere Tage (2025)",
+    country: "Amtlich",
+    link: "https://www.bfr.bund.de/fragen-und-antworten/thema/vorkochen-fuer-mehrere-tage/",
+  },
+  vzPrep: {
+    name: "Verbraucherzentrale Niedersachsen, Meal Prep",
+    country: "Deutschland",
+    link: "https://www.verbraucherzentrale-niedersachsen.de/themen/ernaehrung-lebensmittel/gesunde-ernaehrung/meal-prep-vorkochen-abfaelle-vermeiden",
+  },
+  vzFreeze: {
+    name: "Verbraucherzentrale Niedersachsen, Einfrieren und Auftauen",
+    country: "Deutschland",
+    link: "https://www.verbraucherzentrale-niedersachsen.de/wissen/lebensmittel/gesund-ernaehren/tipps-und-tricks-beim-einfrieren-und-auftauen-120371",
+  },
+  dates: {
+    name: "Verbraucherzentrale, Mindesthaltbarkeits- und Verbrauchsdatum",
+    country: "Deutschland",
+    link: "https://www.verbraucherzentrale.de/wissen/lebensmittel/auswaehlen-zubereiten-aufbewahren/mindesthaltbarkeitsdatum-mhd-ist-nicht-gleich-verbrauchsdatum-13452",
+  },
+  eggScience: {
+    name: "Hervé This, Société chimique de France, Eier garen (2008)",
+    country: "Frankreich",
+    link: "https://new.societechimiquedefrance.fr/2008-316-fev-p-5-this-2/?lang=en",
+  },
+  eggSchool: {
+    name: "Académie de Versailles, Hotelfachschule, Eier garen",
+    country: "Frankreich",
+    link: "https://www.hotellerie-restauration.ac-versailles.fr/IMG/pdf/20_mise_en_situation_-_cuisson_des_oeufs.pdf",
+  },
+  eggSafety: {
+    name: "Bundesinstitut für Risikobewertung, Fragen zu Ostereiern",
+    country: "Amtlich",
+    link: "https://www.bfr.bund.de/fragen-und-antworten/thema/ausgewaehlte-fragen-und-antworten-zu-ostereiern/",
+  },
   bfrCore: lowTemperature.bfr,
   anses: textures.anses,
   inrae: {
@@ -100,6 +135,7 @@ export const evidence = {
   gelatine: textures.versailles,
   agar: textures.conso,
   pearls: textures.sosa,
+  pearlsOil: textures.cambridge,
 };
 
 // Nur die Quellen, die eine Seite wirklich nennt, in fester Reihenfolge.

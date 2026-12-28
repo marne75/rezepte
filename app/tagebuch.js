@@ -5,7 +5,7 @@ import { dayOf, formatDay } from "./wochenplan.js";
 
 export const starText = (value) =>
   value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
-const stars = (count) =>
+export const stars = (count) =>
   h(
     "span",
     { class: "sterne", role: "img", "aria-label": `${count} von 5 Sternen` },
@@ -16,7 +16,7 @@ const stars = (count) =>
     }),
   );
 
-function starPicker(selected) {
+export function starPicker(selected) {
   const choice = { stars: selected };
   const node = h(
     "fieldset",

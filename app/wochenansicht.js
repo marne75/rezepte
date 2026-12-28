@@ -1,7 +1,9 @@
 import { button, dialog, field, h, iconButton, notice } from "./dom.js";
+import { availableNames, stockList } from "./bestand.js";
 import { addItems, changeItem, visibleItems } from "./einkauf.js";
 import { sortedMenus } from "./menue.js";
 import { matches, newId } from "./modell.js";
+import { inPantry } from "./vorrat.js";
 import {
   addDays,
   combineIngredients,
@@ -21,7 +23,7 @@ const changePlan = async (app, change) => {
   await app.store.changeList(change, listName);
   app.scheduleSync();
 };
-export const addMeal = (app, recipe, day, servings) =>
+export const addMeal = (app, recipe, day, servings, stock) =>
   changePlan(app, (plan) => ({
     ...plan,
     [newId()]: {
@@ -29,14 +31,16 @@ export const addMeal = (app, recipe, day, servings) =>
       recipeId: recipe.id,
       title: recipe.title,
       servings,
+      ...(stock && { stock }),
       at: Date.now(),
       gone: false,
     },
   }));
 
-function daySelect(selected) {
-  const start = weekOf(dayOf())[0];
-  const days = Array.from({ length: 28 }, (_, index) => addDays(start, index));
+export function daySelect(selected, start = weekOf(dayOf())[0], end = null) {
+  const days = Array.from({ length: 28 }, (_, index) =>
+    addDays(start, index),
+  ).filter((day) => !end || day <= end);
   if (!days.includes(selected)) days.unshift(selected);
   return h(
     "select",
@@ -151,7 +155,7 @@ async function shoppingDialog(app, days, plan, byId) {
   const meals = days
     .filter((day) => day >= dayOf())
     .flatMap((day) => mealsOn(plan, day))
-    .filter((meal) => byId.has(meal.recipeId))
+    .filter((meal) => byId.has(meal.recipeId) && !meal.stock)
     .map((meal) => {
       const recipe = byId.get(meal.recipeId);
       return {
@@ -173,11 +177,12 @@ async function shoppingDialog(app, days, plan, byId) {
     earlier.filter((item) => item.done).map((item) => item.text),
   );
   const open = earlier.filter((item) => !item.done);
+  const pantry = availableNames((await app.store.list(stockList)).items);
   const texts = await dialog("Einkaufsliste für die Woche", (close) => {
     const rows = lines.map((line) => {
       const box = h("input", {
         type: "checkbox",
-        checked: !bought.has(line.text),
+        checked: !bought.has(line.text) && !inPantry(line.name, pantry),
       });
       return {
         text: line.text,
@@ -186,7 +191,17 @@ async function shoppingDialog(app, days, plan, byId) {
           "label",
           { class: "haken" },
           box,
-          h("span", {}, line.text, h("small", {}, line.from.join(", "))),
+          h(
+            "span",
+            {},
+            line.text,
+            h(
+              "small",
+              {},
+              line.from.join(", "),
+              inPantry(line.name, pantry) && " · steht in deinem Vorrat",
+            ),
+          ),
         ),
       };
     });
@@ -249,6 +264,7 @@ export async function weekPart(app) {
       .querySelector(`[data-woche="${weeks}"]`)
       ?.focus({ preventScroll: true });
   };
+  const stock = (await app.store.list(stockList)).items;
   const menus = sortedMenus((await app.store.list("menues")).items);
   const planned = days.some((day) => mealsOn(plan, day).length);
   const mealRow = (meal) => {
@@ -262,17 +278,31 @@ export async function weekPart(app) {
         {},
         recipe
           ? h("a", { href: `#/rezept/${recipe.id}` }, title)
-          : `${title} (nicht mehr in der Sammlung)`,
-        recipe?.servings &&
+          : meal.stock
+            ? title
+            : `${title} (nicht mehr in der Sammlung)`,
+        meal.stock &&
+          h(
+            "small",
+            {},
+            `${meal.servings} ${meal.servings === 1 ? "Portion" : "Portionen"}, vorgekocht`,
+            stock[meal.stock]?.place === "gefrier" &&
+              ". Am Abend vorher zum Auftauen in den Kühlschrank legen.",
+          ),
+        !meal.stock &&
+          recipe?.servings &&
           h(
             "small",
             {},
             `${meal.servings ?? recipe.servings} ${recipe.servingsUnit}`,
           ),
       ),
-      iconButton(`${title}: Tag oder Menge ändern`, "edit", async () => {
-        if (await mealDialog(app, meal, recipe)) again();
-      }),
+      // Vorgekochtes hat ein Datum: herausnehmen und neu einplanen.
+      meal.stock
+        ? h("span")
+        : iconButton(`${title}: Tag oder Menge ändern`, "edit", async () => {
+            if (await mealDialog(app, meal, recipe)) again();
+          }),
       iconButton(`${title} aus dem Plan nehmen`, "close", async () => {
         const set = (gone) =>
           changePlan(app, (items) => changeItem(items, meal.id, { gone }));

@@ -5,7 +5,12 @@ import { visibleItems } from "./einkauf.js";
 
 const entries = [
   ["#/", "plate", "Rezepte", ["", "rezept", "vergleich"]],
-  ["#/planen", "calendar", "Planen", ["planen", "woche", "menue", "vorrat"]],
+  [
+    "#/planen",
+    "calendar",
+    "Planen",
+    ["planen", "woche", "menue", "vorrat", "vorkochen"],
+  ],
   ["#/einkauf", "cart", "Einkaufen", ["einkauf"]],
   [
     "#/wissen",
@@ -13,6 +18,8 @@ const entries = [
     "Wissen",
     [
       "wissen",
+      "lernen",
+      "versuche",
       "pannen",
       "techniken",
       "gar-assistent",

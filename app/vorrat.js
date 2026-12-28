@@ -58,7 +58,7 @@ const isOptional = (item) =>
 
 export const splitPantry = (value) =>
   value
-    .split(/[,;\n]+/)
+    .split(/,(?!\d)|[;\n]/)
     .map((item) => item.trim().slice(0, 60))
     .filter(Boolean);
 

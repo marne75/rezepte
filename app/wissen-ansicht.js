@@ -15,6 +15,18 @@ import {
 export function knowledgeView(app) {
   const pages = [
     [
+      "#/lernen",
+      "star",
+      "Lernrezepte",
+      "Fünf kleine Versuche, die zeigen, was beim Kochen passiert",
+    ],
+    [
+      "#/versuche",
+      "compare",
+      "Versuche",
+      "Einen Wert ändern, Ergebnisse festhalten und vergleichen",
+    ],
+    [
       "#/gar-assistent",
       "thermometer",
       "Gar-Assistent",
@@ -161,122 +173,125 @@ export function helpView(app) {
 // ---------- Techniken ----------
 const choice = { group: techniqueGroups[0], grams: "1000" };
 
+// Anleitung mit Begründung je Schritt, auch für die Lernrezepte.
+export function techniqueCard(app, technique, cite, title = technique.name) {
+  const list = h("ul", { class: "dosis" });
+  const line = ([amount, name]) =>
+    h("li", {}, h("b", {}, amount || "etwas"), h("span", {}, name));
+  const problem = h("p", { class: "fehler", role: "alert" });
+  function showAmounts() {
+    if (!technique.salt)
+      return list.replaceChildren(...technique.ingredients.map(line));
+    const grams = readGrams(choice.grams);
+    problem.textContent =
+      grams === null ? "Gib eine Menge von 100 bis 10000 g ein." : "";
+    list.replaceChildren(
+      ...(grams === null
+        ? []
+        : [
+            line([`${grams.toLocaleString("de-DE")} g`, "Gemüse"]),
+            line([
+              `${saltFor(grams).toLocaleString("de-DE")} g`,
+              "Salz, das sind 2 %",
+            ]),
+          ]),
+    );
+  }
+  showAmounts();
+  return h(
+    "article",
+    { class: "block" },
+    h("h2", {}, title),
+    h("p", {}, technique.about),
+    technique.salt && [
+      h(
+        "div",
+        { class: "mengenfeld" },
+        field(
+          "Geputztes Gemüse in g",
+          h("input", {
+            type: "text",
+            inputmode: "decimal",
+            value: choice.grams,
+            oninput: (event) => {
+              choice.grams = event.target.value;
+              showAmounts();
+            },
+          }),
+        ),
+      ),
+      problem,
+    ],
+    list,
+    h(
+      "ol",
+      { class: "anleitung" },
+      technique.steps.map(({ title, text, why, sign }) =>
+        h(
+          "li",
+          {},
+          title && h("h3", {}, title),
+          h("p", {}, text),
+          h("p", { class: "hinweis" }, h("b", {}, "Warum? "), why),
+          sign &&
+            h(
+              "p",
+              { class: "hinweis" },
+              h("b", {}, "Woran erkenne ich es? "),
+              sign,
+            ),
+        ),
+      ),
+    ),
+    h(
+      "div",
+      { class: `pruefung ${technique.bosch.full ? "" : "ist-hinweis"}` },
+      h(
+        "h3",
+        {},
+        icon(technique.bosch.full ? "check" : "warning"),
+        technique.bosch.full
+          ? "Von Bosch belegt"
+          : "Nicht vollständig von Bosch belegt",
+      ),
+      h("p", {}, technique.bosch.text),
+    ),
+    technique.hints.length > 0 &&
+      h(
+        "ul",
+        { class: "punkte" },
+        technique.hints.map((text) => h("li", {}, text)),
+      ),
+    h(
+      "p",
+      {},
+      technique.sources.map((key) => [cite(key), " "]),
+    ),
+    button(
+      "Als Rezept anlegen",
+      async () => {
+        const grams = readGrams(choice.grams);
+        if (technique.salt && grams === null) return;
+        const recipe = techniqueRecipe(technique, grams ?? undefined);
+        await app.store.save(recipe);
+        app.scheduleSync();
+        app.go(`#/rezept/${recipe.id}`);
+        notice("Als Rezept angelegt. Du kannst es frei ändern.");
+      },
+      { symbol: "plus" },
+    ),
+  );
+}
+
 export function techniqueView(app) {
   const cards = h("div", { class: "texturen" });
   const sources = pick(techniques.flatMap((item) => item.sources));
   const cite = citer(sources);
-
-  function card(technique) {
-    const list = h("ul", { class: "dosis" });
-    const line = ([amount, name]) =>
-      h("li", {}, h("b", {}, amount || "etwas"), h("span", {}, name));
-    const problem = h("p", { class: "fehler", role: "alert" });
-    function showAmounts() {
-      if (!technique.salt)
-        return list.replaceChildren(...technique.ingredients.map(line));
-      const grams = readGrams(choice.grams);
-      problem.textContent =
-        grams === null ? "Gib eine Menge von 100 bis 10000 g ein." : "";
-      list.replaceChildren(
-        ...(grams === null
-          ? []
-          : [
-              line([`${grams.toLocaleString("de-DE")} g`, "Gemüse"]),
-              line([
-                `${saltFor(grams).toLocaleString("de-DE")} g`,
-                "Salz, das sind 2 %",
-              ]),
-            ]),
-      );
-    }
-    showAmounts();
-    return h(
-      "article",
-      { class: "block" },
-      h("h2", {}, technique.name),
-      h("p", {}, technique.about),
-      technique.salt && [
-        h(
-          "div",
-          { class: "mengenfeld" },
-          field(
-            "Geputztes Gemüse in g",
-            h("input", {
-              type: "text",
-              inputmode: "decimal",
-              value: choice.grams,
-              oninput: (event) => {
-                choice.grams = event.target.value;
-                showAmounts();
-              },
-            }),
-          ),
-        ),
-        problem,
-      ],
-      list,
-      h(
-        "ol",
-        { class: "anleitung" },
-        technique.steps.map(({ title, text, why, sign }) =>
-          h(
-            "li",
-            {},
-            title && h("h3", {}, title),
-            h("p", {}, text),
-            h("p", { class: "hinweis" }, h("b", {}, "Warum? "), why),
-            sign &&
-              h(
-                "p",
-                { class: "hinweis" },
-                h("b", {}, "Woran erkenne ich es? "),
-                sign,
-              ),
-          ),
-        ),
-      ),
-      h(
-        "div",
-        { class: `pruefung ${technique.bosch.full ? "" : "ist-hinweis"}` },
-        h(
-          "h3",
-          {},
-          icon(technique.bosch.full ? "check" : "warning"),
-          technique.bosch.full
-            ? "Von Bosch belegt"
-            : "Nicht vollständig von Bosch belegt",
-        ),
-        h("p", {}, technique.bosch.text),
-      ),
-      technique.hints.length > 0 &&
-        h(
-          "ul",
-          { class: "punkte" },
-          technique.hints.map((text) => h("li", {}, text)),
-        ),
-      h(
-        "p",
-        {},
-        technique.sources.map((key) => [cite(key), " "]),
-      ),
-      button(
-        "Als Rezept anlegen",
-        async () => {
-          const grams = readGrams(choice.grams);
-          if (technique.salt && grams === null) return;
-          const recipe = techniqueRecipe(technique, grams ?? undefined);
-          await app.store.save(recipe);
-          app.scheduleSync();
-          app.go(`#/rezept/${recipe.id}`);
-          notice("Als Rezept angelegt. Du kannst es frei ändern.");
-        },
-        { symbol: "plus" },
-      ),
-    );
-  }
   const show = () =>
     cards.replaceChildren(
-      ...techniques.filter(({ group }) => group === choice.group).map(card),
+      ...techniques
+        .filter(({ group }) => group === choice.group)
+        .map((technique) => techniqueCard(app, technique, cite)),
     );
   show();
   return [

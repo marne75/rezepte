@@ -37,7 +37,7 @@ export async function keepAwake(on) {
   }
 }
 
-export async function cookView(app, recipe, { factor, deviceStrip }) {
+export async function cookView(app, recipe, { factor, deviceStrip, store }) {
   if (!recipe.steps.length) return null;
   const key = `kochen:${recipe.id}`;
   const last = recipe.steps.length - 1;
@@ -105,8 +105,11 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
   async function move(by) {
     if (index + by > last) {
       app.store.removeValue(key);
-      if (await diaryDialog(app, recipe.id))
-        notice("Im Kochtagebuch gespeichert.");
+      const noted = await diaryDialog(app, recipe.id);
+      notice(
+        `${noted ? "Im Kochtagebuch gespeichert. " : ""}Ist etwas übrig?`,
+        { label: "Einlagern", run: () => store(app, recipe) },
+      );
       // Inzwischen woanders hingegangen: nicht zurückholen.
       if (location.hash !== link) return;
       app.go(`#/rezept/${recipe.id}`);
