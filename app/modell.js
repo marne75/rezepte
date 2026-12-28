@@ -289,13 +289,26 @@ export function deviceSentence(device) {
 
 // Teilt „200 g weiche Butter“ in Menge und Zutat.
 const units =
-  "kg|g|mg|Liter|l|ml|cl|dl|EL|TL|Esslöffel|Teelöffel|Msp\\.?|Prisen?|Stück|Stk\\.?|Bund|Zehen?|Scheiben?|Dosen?|Pck\\.?|Päckchen|Packung(?:en)?|Becher|Tassen?|Zweige?|Stangen?|Blatt|Blätter|Handvoll|Tropfen|Spritzer|cm";
+  "kg|g|mg|Kilogramm|Kilo|Gramm|Milliliter|Liter|l|ml|cl|dl|EL\\.?|TL\\.?|El|Tl|Esslöffel|Teelöffel|Msp\\.?|Prisen?|Stück|Stk\\.?|Bund|Zehen?|Scheiben?|Dosen?|Gläser|Glas|Würfel|Knollen?|Pck\\.?|Päckchen|Packung(?:en)?|Becher|Tassen?|Zweige?|Stangen?|Blatt|Blätter|Handvoll|Tropfen|Spritzer|cm";
 const numeral =
   "(?:\\d+(?:[.,]\\d+)?\\s*[½¼¾⅓⅔⅛]|\\d+\\s+\\d/\\d|\\d+/\\d+|\\d+(?:[.,]\\d+)?|[½¼¾⅓⅔⅛])";
 const amountPattern = new RegExp(
   `^((?:ca\\.?\\s*|etwa\\s+)?${numeral}(?:\\s*(?:-|–|bis)\\s*${numeral})?(?:\\s*(?:${units})(?![\\p{L}]))?)\\s+(.+)$`,
   "u",
 );
+// Schreibweisen vereinheitlichen, damit die Einkaufsliste sie addieren kann.
+const shortUnits = [
+  [/(?:Kilogramm|Kilo)$/, "kg"],
+  [/Gramm$/, "g"],
+  [/Milliliter$/, "ml"],
+  [/(?:EL\.|El)$/, "EL"],
+  [/(?:TL\.|Tl)$/, "TL"],
+];
+const shortUnit = (amount) =>
+  shortUnits.reduce(
+    (value, [long, short]) => value.replace(long, short),
+    amount,
+  );
 export function parseIngredient(line) {
   const clean = line
     .replace(/^\s*(?:[-*•–]\s+)?/, "")
@@ -303,7 +316,7 @@ export function parseIngredient(line) {
     .trim();
   const match = clean.match(amountPattern);
   return match
-    ? { amount: match[1].trim(), name: match[2].trim() }
+    ? { amount: shortUnit(match[1].trim()), name: match[2].trim() }
     : { amount: "", name: clean };
 }
 // Eine Zeile, die mit Doppelpunkt endet, wird zur Überschrift der Gruppe.

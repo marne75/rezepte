@@ -256,6 +256,12 @@ export async function editor(app, id) {
             placeholder: "200 g",
             "aria-label": "Menge",
             maxlength: "60",
+            enterkeyhint: "next",
+            onkeydown: (event) => {
+              if (event.key !== "Enter" || event.isComposing) return;
+              event.preventDefault();
+              event.target.nextElementSibling.focus();
+            },
           }),
           h("input", {
             value: item.name,

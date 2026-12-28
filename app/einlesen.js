@@ -12,6 +12,8 @@ const hints = {
   webseite:
     "Eingelesen, aber noch nicht gespeichert. Prüfe das Rezept und ergänze die Cookit-Einstellungen.",
   text: "Eingelesen, aber noch nicht gespeichert. Prüfe, ob Zutaten und Schritte richtig getrennt sind.",
+  vermutet:
+    "Eingelesen, aber noch nicht gespeichert. Im Text fehlten Überschriften, deshalb hat die App Zutaten und Schritte an den Mengen erkannt. Prüfe beides. Der ganze Text steht zum Vergleich unten in den Notizen.",
   unklar:
     "Zutaten und Zubereitung waren nicht klar zu trennen. Der ganze Text steht unten in den Notizen.",
 };
@@ -23,6 +25,8 @@ export async function importView(app, payload) {
     placeholder: "Rezepttext oder Antwort der KI hier einfügen",
   });
   const error = h("p", { class: "fehler", role: "alert" });
+  // Kein Fehler, nur der nächste Schritt.
+  const tip = h("p", { class: "status", role: "status" });
   const linkField = h("input", {
     type: "url",
     inputmode: "url",
@@ -33,6 +37,7 @@ export async function importView(app, payload) {
 
   async function read() {
     error.textContent = "";
+    tip.textContent = "";
     const text = input.value.trim();
     if (!text) {
       error.textContent = "Füge zuerst den Rezepttext ein.";
@@ -41,9 +46,9 @@ export async function importView(app, payload) {
     if (isOnlyLink(text)) {
       linkField.value = text;
       input.value = "";
-      error.textContent =
-        "Das ist nur ein Link. Browser erlauben der App nicht, fremde Seiten selbst zu öffnen. Nutze einen der Wege darunter, der Link ist dort schon eingetragen.";
-      return;
+      tip.textContent =
+        "Den Link habe ich unten eingetragen. Die App darf fremde Seiten nicht selbst öffnen, eine KI kann das. Tippe dafür auf „Auftrag kopieren“.";
+      return copyButton.scrollIntoView({ block: "center" });
     }
     let result;
     try {
@@ -84,6 +89,8 @@ export async function importView(app, payload) {
       notice("Kopieren ging nicht. Der Auftrag steht jetzt im Textfeld.");
     }
   }
+
+  const copyButton = button("Auftrag kopieren", copyPrompt, { symbol: "copy" });
 
   // Geteilter Text mit klarem Aufbau geht direkt in den Entwurf.
   if (payload && !isOnlyLink(payload)) {
@@ -142,6 +149,7 @@ export async function importView(app, payload) {
           {},
           "Das geht mit jeder KI, die Bilder versteht, zum Beispiel Claude oder Gemini. Sie schlägt auch die Cookit-Einstellungen vor.",
         ),
+        tip,
         field("Link zum Rezept, falls du kein Foto hast", linkField),
         h(
           "ol",
@@ -154,7 +162,7 @@ export async function importView(app, payload) {
           ),
           h("li", {}, "Kopiere ihre Antwort und füge sie oben als Text ein."),
         ),
-        button("Auftrag kopieren", copyPrompt, { symbol: "copy" }),
+        copyButton,
       ),
       h(
         "section",

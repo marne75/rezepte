@@ -65,9 +65,12 @@ function category(value) {
   const words = [
     ["Suppe", /suppe|eintopf/],
     ["Salat", /salat/],
-    ["Kuchen & Gebäck", /kuchen|torte|gebäck|plätzchen|kekse|muffin|backen/],
+    [
+      "Kuchen & Gebäck",
+      /kuchen|torte|gebäck|plätzchen|kekse|muffin|(?<!ge)backen/,
+    ],
     ["Brot", /brot|brötchen/],
-    ["Dessert", /dessert|nachtisch|nachspeise|eis\b/],
+    ["Dessert", /dessert|nachtisch|nachspeise|beereis|(?<!r)eis\b/],
     ["Frühstück", /frühstück/],
     ["Soße & Dip", /soße|sauce|dip|aufstrich/],
     ["Getränk", /getränk|smoothie|drink/],
@@ -186,9 +189,9 @@ function fromSchema(data) {
 
 // ---------- Fließtext ----------
 const ingredientHeading =
-  /^(?:die\s+)?zutaten(?:liste)?(?:\s+(?:für|pro)\b.*)?\s*:?$/i;
+  /^(?:(?:die\s+)?zutaten(?:liste)?(?:\s+(?:für|pro)\b.*)?|(?:das|was)\s+(?:brauchst du|du brauchst|braucht ihr|ihr braucht)(?:\s+(?:für|dafür)\b.*)?|du brauchst)\s*:?$/i;
 const stepHeading =
-  /^(?:die\s+)?(?:zubereitung(?:sschritte)?|anleitung|arbeitsschritte|so geht(?:'|’)?s|vorgehensweise)(?:\s+.{0,40})?\s*:?$/i;
+  /^(?:die\s+)?(?:zubereitung(?:sschritte)?|anleitung|arbeitsschritte|so (?:geht|wird)(?:(?:'|’)?s|\s+es)|vorgehensweise)(?:\s+.{0,40})?\s*:?$/i;
 const endHeading =
   /^(?:kommentare|nährwerte?|nährwertangaben|weitere rezepte|ähnliche rezepte|das könnte|bewertungen|newsletter|mehr rezepte|rezept (?:drucken|teilen|bewerten)|verfasser|video|passende)\b/i;
 const noise =
@@ -224,28 +227,105 @@ function joinAmounts(all) {
   return result;
 }
 
+// „20 Minuten kochen“ und „4 Portionen“ beginnen mit einer Zahl, sind aber
+// keine Zutaten.
+const notFood =
+  /^(?:ca\.?\s*|etwa\s+)?[\d.,–-]+\s*(?:(?:min|std|stunde|sek|tag|portion|person|stücke?$|uhr|kcal|kj|sterne|bewertung|kommentar)|°)/i;
+const isFoodLine = (line) =>
+  line.length <= 80 &&
+  !notFood.test(line) &&
+  !/[.!?]$/.test(line) &&
+  parseIngredient(line).amount !== "";
+// „Salz“ oder „Für den Teig:“ dürfen zwischen und nach Zutaten stehen.
+// „Zwiebeln hacken“ ist dagegen schon ein Schritt.
+const isShortLine = (line) =>
+  line.length <= 40 &&
+  !/[.!?]$|\s\p{Ll}+(?:en|ern|eln)$|^(?:schritt\s*)?\d{1,2}[.)]\s/u.test(
+    line,
+  ) &&
+  !stepHeading.test(line);
+
+// Findet ohne Überschrift den längsten Block aus Mengenzeilen. Weniger als
+// zwei sind zu unsicher.
+function findFoodBlock(lines) {
+  let best = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (!isFoodLine(lines[i])) continue;
+    let end = i;
+    let count = 0;
+    let j = i;
+    for (; j < lines.length; j++) {
+      if (!lines[j]) continue;
+      if (isFoodLine(lines[j])) count++;
+      else if (!isShortLine(lines[j])) break;
+      end = j;
+    }
+    // Nach der letzten Menge gehört nur direkt Anschließendes dazu.
+    const lastFood = lines.slice(i, end + 1).findLastIndex(isFoodLine) + i;
+    const gap = lines.findIndex((line, at) => at > lastFood && !line);
+    if (gap !== -1 && gap <= end) end = gap - 1;
+    // „Für den Teig:“ direkt darüber ist die erste Gruppe.
+    const start = /^.{1,40}:$/.test(lines[i - 1] ?? "") ? i - 1 : i;
+    if (count >= 2 && count > (best?.count ?? 0)) best = { start, end, count };
+    i = j;
+  }
+  return best;
+}
+
+// Zeichen aus Markdown und „Zutaten: Mehl, Eier“ in einer Zeile auflösen.
+const cleanLine = (line) =>
+  line
+    .replace(/[\t\u00a0 ]+/g, " ")
+    .replace(/\*\*|__|^\s*#{1,6}\s+/g, "")
+    .trim();
+function splitInline(line) {
+  const match = line.match(
+    /^(zutaten[^:]{0,40}|zubereitung|anleitung):\s+(.+)$/i,
+  );
+  if (!match) return [line];
+  const [, heading, rest] = match;
+  return /^zutaten/i.test(heading)
+    ? [heading, ...rest.split(/[,;](?!\d)\s*(?![^(]*\))/)]
+    : [heading, rest];
+}
+
 function fromText(text) {
   const lines = text
     .replace(/\r/g, "")
     .split("\n")
-    .map((line) => line.replace(/[\t\u00a0 ]+/g, " ").trim());
+    .map(cleanLine)
+    .flatMap(splitInline)
+    .map((line) => line.trim());
   const start = lines.findIndex((line) => ingredientHeading.test(line));
   const steps = lines.findIndex(
     (line, index) => index > start && stepHeading.test(line),
   );
+  // Fehlt eine Überschrift, entscheiden die Zeilen mit Mengen.
+  const guessed = start === -1 || steps === -1;
+  const from = start + 1;
+  const block =
+    guessed &&
+    findFoodBlock(lines.slice(from, steps === -1 ? lines.length : steps));
+  const foodFrom = block ? from + block.start : from;
+  const foodTo = block
+    ? from + block.end + 1
+    : steps === -1
+      ? lines.length
+      : steps;
+  const bodyFrom = steps === -1 ? foodTo : steps + 1;
   const link = text.match(/https?:\/\/[^\s<>"]+/)?.[0];
   const isTitle = (line) =>
     line.length > 2 &&
     line.length < 120 &&
     !noise.test(line) &&
     !/^https?:/.test(line);
-  const head = lines.slice(0, start === -1 ? 1 : start).filter(isTitle);
-  const ingredientsEnd = steps === -1 ? lines.length : steps;
+  const titleTo = start !== -1 ? start : block ? foodFrom : 1;
+  const head = lines.slice(0, titleTo).filter(isTitle);
   const ingredientLines =
-    start === -1
+    start === -1 && !block
       ? []
-      : joinAmounts(lines.slice(start + 1, ingredientsEnd).filter(Boolean));
-  let body = steps === -1 ? [] : lines.slice(steps + 1);
+      : joinAmounts(lines.slice(foodFrom, foodTo).filter(Boolean));
+  let body = lines.slice(bodyFrom);
   const end = body.findIndex((line) => endHeading.test(line));
   if (end !== -1) body = body.slice(0, end);
   body = body.filter(
@@ -256,9 +336,10 @@ function fromText(text) {
   const yields = text.match(
     /(\d{1,3})\s*(Portionen|Personen|Stücke?|Gläser|Brötchen)/i,
   );
-  const known = start !== -1 && steps !== -1;
+  const known = !guessed || (Boolean(block) && body.trim() !== "");
   return {
     known,
+    guessed,
     recipe: finish({
       title: (head[0] ?? "").replace(/^rezept(?:\s+für)?:?\s+/i, ""),
       category: category(head[0]),
@@ -277,7 +358,7 @@ function fromText(text) {
       ingredients: parseIngredients(ingredientLines.join("\n")),
       steps: known ? parseSteps(body) : [],
       // Nichts wegwerfen, was nicht zugeordnet werden konnte.
-      notes: known ? "" : text.trim(),
+      notes: known && !guessed ? "" : text.trim(),
     }),
   };
 }
@@ -293,7 +374,7 @@ function findJson(text) {
   }
 }
 
-// Liefert { recipe, kind } mit kind „ki“, „webseite“, „text“ oder „unklar“.
+// Liefert { recipe, kind } mit kind „ki“, „webseite“, „text“, „vermutet“ oder „unklar“.
 export function readImport(text) {
   const data = findJson(text);
   if (data) {
@@ -303,8 +384,8 @@ export function readImport(text) {
     if (answer?.titel && (answer.zutaten || answer.schritte))
       return { recipe: fromAnswer(answer), kind: "ki" };
   }
-  const { recipe, known } = fromText(text);
-  return { recipe, kind: known ? "text" : "unklar" };
+  const { recipe, known, guessed } = fromText(text);
+  return { recipe, kind: !known ? "unklar" : guessed ? "vermutet" : "text" };
 }
 
 export const isOnlyLink = (text) => /^https?:\/\/\S+$/.test(text.trim());

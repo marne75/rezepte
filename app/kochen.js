@@ -146,6 +146,12 @@ export async function cookView(app, recipe, { factor, deviceStrip, store }) {
               ),
             ),
           ),
+        times.length > 0 &&
+          h(
+            "p",
+            { class: "hinweis" },
+            "Der Timer klingelt nur, solange die App offen ist.",
+          ),
       ].filter(Boolean),
     );
   }
