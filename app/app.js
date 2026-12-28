@@ -231,7 +231,8 @@ async function homeView() {
       iconButton("Einstellungen", "gear", () => app.go("#/einstellungen")),
     ),
   );
-  if (!recipes.length) return [header, emptyState(), syncBadge()];
+  if (!recipes.length)
+    return [header, emptyState(), app.connection && syncBadge()];
 
   const used = categories.filter((name) =>
     recipes.some((recipe) => recipe.category === name),
@@ -387,27 +388,42 @@ function emptyState() {
   return h(
     "section",
     { class: "leer" },
-    h("h2", {}, "Hier wächst deine Sammlung"),
+    h("h2", {}, "So geht es los"),
     h(
-      "p",
-      {},
-      "Lege ein Rezept an, ergänze die Cookit-Einstellungen und lade es hoch, wenn du es in der Bosch-App haben möchtest.",
+      "ol",
+      { class: "anleitung gross" },
+      [
+        [
+          "Rezept hinzufügen",
+          "Schreib es selbst, oder lies es aus Text, Webseite oder Foto ein.",
+        ],
+        [
+          "Kochen",
+          "Die App führt dich Schritt für Schritt, mit Mengen und Timern.",
+        ],
+        [
+          "In die Bosch-App geben, wenn du willst",
+          "Das geht später bei jedem Rezept. Zum Kochen brauchst du es nicht.",
+        ],
+      ].map(([title, text]) =>
+        h("li", {}, h("h3", {}, title), h("p", {}, text)),
+      ),
     ),
     h(
       "div",
       { class: "knopfreihe" },
-      button("Erstes Rezept anlegen", addDialog, {
+      button("Erstes Rezept hinzufügen", addDialog, {
         kind: "haupt",
         symbol: "plus",
       }),
-      button("Beispiel hinzufügen", addExample),
+      button("Mit einem Beispiel ausprobieren", addExample),
     ),
     !app.connection &&
       h(
         "p",
         { class: "hinweis" },
-        "Du nutzt die App schon auf einem anderen Gerät? ",
-        h("a", { href: "#/einstellungen" }, "Mit GitHub verbinden"),
+        "Du hast schon Rezepte auf einem anderen Gerät? ",
+        h("a", { href: "#/einstellungen" }, "Hierher holen"),
       ),
   );
 }
@@ -624,61 +640,80 @@ async function recipeView(id) {
             ),
         ),
       ),
+      recipe.steps.length > 0 &&
+        h(
+          "section",
+          { class: "uebrig" },
+          h("h2", {}, "Etwas übrig?"),
+          h(
+            "p",
+            { class: "hinweis" },
+            "Hebe Portionen im Kühlschrank oder Gefrierfach auf. Die App merkt sich, wie lange sie halten.",
+          ),
+          button("Portionen einlagern", () => storeDialog(app, recipe), {
+            symbol: "pot",
+          }),
+        ),
       diaryPanel(app, recipe),
       variantsPanel(recipe, await app.recipes()),
       await trialsPanel(app, recipe),
       await boschPanel(recipe, change),
       h(
-        "div",
-        { class: "knopfreihe fuss" },
-        button(
-          "Kopie anlegen",
-          async () => {
-            const copy = {
-              ...asCopy(recipe, "Kopie"),
-              diary: [],
-              variantOf: null,
-            };
-            await app.store.save(copy);
-            scheduleSync();
-            app.go(`#/bearbeiten/${copy.id}`);
-          },
-          { symbol: "copy" },
-        ),
-        button(
-          "Variante anlegen",
-          async () => {
-            const copy = {
-              ...asCopy(recipe, "Variante"),
-              diary: [],
-              variantOf: rootOf(recipe),
-            };
-            await app.store.save(copy);
-            scheduleSync();
-            app.go(`#/bearbeiten/${copy.id}`);
-            notice(
-              "Ändere, was du ausprobieren willst. Danach kannst du beide vergleichen.",
-            );
-          },
-          { symbol: "compare" },
-        ),
-        button("Versuchsreihe", () => newSeriesFor(app, recipe), {
-          symbol: "flask",
-        }),
-        button(
-          "Löschen",
-          async () => {
-            await change({ deletedAt: Date.now() });
-            app.go("#/");
-            notice(`„${recipe.title}“ liegt jetzt im Papierkorb.`, {
-              label: "Rückgängig",
-              run: async () => {
-                await change({ deletedAt: null });
-                render();
-              },
-            });
-          },
-          { symbol: "trash", kind: "gefahr" },
+        "details",
+        { class: "fuss" },
+        h("summary", {}, "Mehr"),
+        h(
+          "div",
+          { class: "knopfreihe" },
+          button(
+            "Kopie anlegen",
+            async () => {
+              const copy = {
+                ...asCopy(recipe, "Kopie"),
+                diary: [],
+                variantOf: null,
+              };
+              await app.store.save(copy);
+              scheduleSync();
+              app.go(`#/bearbeiten/${copy.id}`);
+            },
+            { symbol: "copy" },
+          ),
+          button(
+            "Variante anlegen",
+            async () => {
+              const copy = {
+                ...asCopy(recipe, "Variante"),
+                diary: [],
+                variantOf: rootOf(recipe),
+              };
+              await app.store.save(copy);
+              scheduleSync();
+              app.go(`#/bearbeiten/${copy.id}`);
+              notice(
+                "Ändere, was du ausprobieren willst. Danach kannst du beide vergleichen.",
+              );
+            },
+            { symbol: "compare" },
+          ),
+          button("Versuchsreihe", () => newSeriesFor(app, recipe), {
+            symbol: "flask",
+          }),
+          button(
+            "Löschen",
+            async () => {
+              await change({ deletedAt: Date.now() });
+              app.go("#/");
+              notice(`„${recipe.title}“ liegt jetzt im Papierkorb.`, {
+                label: "Rückgängig",
+                run: async () => {
+                  await change({ deletedAt: null });
+                  render();
+                },
+              });
+            },
+            { symbol: "trash", kind: "gefahr" },
+          ),
         ),
       ),
     ),

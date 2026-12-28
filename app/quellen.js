@@ -1,11 +1,31 @@
 // Gemeinsame Bausteine der Nachschlageseiten: Belegnummer und Quellenliste.
-import { h } from "./dom.js";
+import { h, icon } from "./dom.js";
 
 export const citer = (sources) => (key) =>
   h(
     "span",
     { class: "beleg", title: sources[key].name },
     `Quelle ${Object.keys(sources).indexOf(key) + 1}`,
+  );
+
+// Große Einträge zu Unterseiten: [Adresse, Symbol, Name, Erklärung].
+export const linkList = (pages) =>
+  h(
+    "ul",
+    { class: "wissensliste" },
+    pages.map(([href, symbol, title, text]) =>
+      h(
+        "li",
+        {},
+        h(
+          "a",
+          { href },
+          icon(symbol),
+          h("span", {}, h("b", {}, title), h("small", {}, text)),
+          icon("next"),
+        ),
+      ),
+    ),
   );
 
 // Kurze Quellenangabe mit Namen, für einzelne Erklärungen.

@@ -81,13 +81,14 @@ export async function planDialog(app, recipe, servings) {
       button("Eintragen", () => close(true), { kind: "haupt" }),
     ),
   ]);
-  if (!yes) return;
+  if (!yes) return false;
   await addMeal(app, recipe, day.value, recipe.servings && readServings(count));
   shownWeek = weekOf(day.value)[0];
   notice(`Eingeplant für ${formatDay(day.value)}.`, {
     label: "Plan öffnen",
     run: () => app.go("#/planen"),
   });
+  return true;
 }
 
 export async function pickRecipe(recipes, title) {

@@ -88,6 +88,10 @@ ul {
   outline: 3px solid var(--gruen);
   outline-offset: 2px;
 }
+/* Nur für Vorleseprogramme beim Seitenwechsel angesprungen, nicht bedienbar */
+main:focus-visible {
+  outline: none;
+}
 main {
   max-width: 72rem;
   margin: 0 auto;
@@ -1586,6 +1590,15 @@ a.knopf {
 }
 
 /* Vorrat, Vorkochen, Versuche */
+.uebrig {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  margin-top: 2.5rem;
+}
+.uebrig h2 {
+  font-size: 1.5rem;
+}
 dialog .beleg {
   white-space: normal;
 }
@@ -2043,6 +2056,7 @@ body:has(.kochknoepfe) .timerleiste {
   }
 }
 @media print {
+  .uebrig,
   .hauptleiste,
   .leiste,
   .bosch,

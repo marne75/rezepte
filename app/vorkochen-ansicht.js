@@ -332,7 +332,7 @@ export async function batchView(app) {
         h(
           "p",
           { class: "hinweis" },
-          "Noch nichts eingelagert. Öffne nach dem Kochen das Rezept, und tippe auf „Einplanen“, dann auf „Portionen einlagern“.",
+          "Noch nichts eingelagert. Öffne nach dem Kochen das Rezept, und tippe unter „Etwas übrig?“ auf „Portionen einlagern“.",
         ),
     );
   }

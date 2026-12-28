@@ -3,7 +3,7 @@
 import { pick } from "./belege.js";
 import { button, chipRow, field, h, icon, notice } from "./dom.js";
 import { findHelp, mishaps, swaps } from "./pannen.js";
-import { citer, sourceLinks, sourcesBlock } from "./quellen.js";
+import { citer, linkList, sourceLinks, sourcesBlock } from "./quellen.js";
 import {
   readGrams,
   saltFor,
@@ -12,31 +12,33 @@ import {
   techniques,
 } from "./techniken.js";
 
-export function knowledgeView(app) {
-  const pages = [
+const areas = {
+  Ausprobieren: [
     [
       "#/lernen",
       "star",
       "Lernrezepte",
-      "Fünf kleine Versuche, die zeigen, was beim Kochen passiert",
+      "Fünf fertige Versuche zum Nachmachen, leicht zu schwer",
     ],
     [
       "#/versuche",
       "compare",
       "Versuche",
-      "Einen Wert ändern, Ergebnisse festhalten und vergleichen",
+      "Eigene Ergebnisse festhalten und vergleichen",
     ],
+  ],
+  "Garen und Texturen": [
     [
       "#/gar-assistent",
       "thermometer",
       "Gar-Assistent",
-      "Fleisch, Dicke und Garstufe wählen, Temperatur und Dauer bekommen",
+      "Fleisch und Dicke wählen, Temperatur und Dauer bekommen",
     ],
     [
       "#/sanft-garen",
       "pot",
       "Sanft garen",
-      "Tabellen zur Niedrigtemperatur aus Frankreich, eingeordnet nach Behörden und Bosch",
+      "Tabellen aus Frankreich zum Vergleichen, auch für Fisch",
     ],
     [
       "#/texturen",
@@ -44,48 +46,28 @@ export function knowledgeView(app) {
       "Gele, Schäume, Perlen",
       "Molekularküche mit Mengenrechner",
     ],
-    [
-      "#/techniken",
-      "flask",
-      "Techniken",
-      "Emulgieren, Fermentieren und Schmoren, mit Begründung",
-    ],
+    ["#/techniken", "flask", "Techniken", "Emulgieren, Fermentieren, Schmoren"],
+  ],
+  "Hilfe in der Küche": [
     [
       "#/pannen",
       "help",
       "Pannenhilfe und Ersatz",
-      "Was tun, wenn etwas schiefgeht oder eine Zutat fehlt",
+      "Wenn etwas schiefgeht oder eine Zutat fehlt",
     ],
-  ];
-  return [
-    h(
-      "div",
-      { class: "editor" },
-      h("h1", {}, "Küchenwissen"),
-      h(
-        "p",
-        { class: "vorspann" },
-        "Zum Nachschlagen und Verstehen. Bei allen Werten steht, woher sie kommen.",
-      ),
-      h(
-        "ul",
-        { class: "wissensliste" },
-        pages.map(([href, symbol, title, text]) =>
-          h(
-            "li",
-            {},
-            h(
-              "a",
-              { href },
-              icon(symbol),
-              h("span", {}, h("b", {}, title), h("small", {}, text)),
-              icon("next"),
-            ),
-          ),
-        ),
-      ),
-    ),
-  ];
+  ],
+};
+
+export function knowledgeView() {
+  return h(
+    "div",
+    { class: "editor" },
+    h("h1", {}, "Küchenwissen"),
+    Object.entries(areas).map(([title, pages]) => [
+      h("h2", {}, title),
+      linkList(pages),
+    ]),
+  );
 }
 
 const backToKnowledge = (app) => app.backBar("#/wissen", "Küchenwissen");
