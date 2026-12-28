@@ -1,6 +1,7 @@
 // Kochansicht: ein Schritt pro Bildschirm. Weiter geht es nur über die beiden
 // großen Knöpfe, nie durch Wischen, damit mit nassen Fingern nichts verrutscht.
 import { button, h, icon, notice } from "./dom.js";
+import { explanation } from "./erklaerungen-ansicht.js";
 import { formatSeconds } from "./modell.js";
 import { scaleAmount } from "./mengen.js";
 import { diaryDialog, lastNote } from "./tagebuch.js";
@@ -82,6 +83,7 @@ export async function cookView(app, recipe, { factor, deviceStrip }) {
         h("h1", {}, title),
         step.text && h("p", { class: "kochtext" }, step.text),
         step.device && deviceStrip(step.device),
+        explanation(step),
         times.length > 0 &&
           h(
             "div",

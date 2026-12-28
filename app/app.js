@@ -10,10 +10,15 @@ import {
 import { addToListDialog, shoppingView } from "./einkaufsliste.js";
 import { visibleItems } from "./einkauf.js";
 import { importView } from "./einlesen.js";
+import { explanation } from "./erklaerungen-ansicht.js";
+import { assistantView } from "./gar-assistent-ansicht.js";
+import { menuDialog, menuView } from "./menue-ansicht.js";
 import { lowTemperatureView } from "./niedrigtemperatur-ansicht.js";
 import { recipeWarnings } from "./pruefung.js";
 import { diaryPanel, starText } from "./tagebuch.js";
 import { textureView } from "./texturen-ansicht.js";
+import { compareView, variantsPanel } from "./vergleich-ansicht.js";
+import { helpView, knowledgeView, techniqueView } from "./wissen-ansicht.js";
 import { pantryView } from "./vorratsansicht.js";
 import { planDialog, weekView } from "./wochenansicht.js";
 import { cookView, keepAwake } from "./kochen.js";
@@ -44,6 +49,7 @@ import {
   unpublish,
   waitUntilLive,
 } from "./veroeffentlichen.js";
+import { rootOf } from "./vergleich.js";
 import { fingerprint } from "./webseite.js";
 
 const view = document.getElementById("ansicht");
@@ -61,12 +67,17 @@ const app = {
       .filter((entry) => !entry.purged && entry.recipe.deletedAt === null)
       .map((entry) => entry.recipe)
       .sort((a, b) => a.title.localeCompare(b.title, "de")),
-  backBar: () =>
+  backBar: (href = "#/", label = "Alle Rezepte") =>
     h(
       "nav",
       { class: "leiste" },
-      h("a", { class: "zurueck", href: "#/" }, icon("back"), "Alle Rezepte"),
+      h("a", { class: "zurueck", href }, icon("back"), label),
     ),
+  // Kochansicht mit den Portionen, die im Menü geplant sind.
+  cook(recipe, servings) {
+    if (recipe.servings && servings) wanted.set(recipe.id, servings);
+    app.go(`#/kochen/${recipe.id}`);
+  },
   go(hash) {
     location.hash = hash;
   },
@@ -236,10 +247,10 @@ async function homeView() {
     "nav",
     { class: "schnell", "aria-label": "Planen und nachschlagen" },
     [
+      ["#/menue", "plate", "Menü planen"],
       ["#/woche", "calendar", "Wochenplan"],
       ["#/vorrat", "pot", "Was kann ich kochen?"],
-      ["#/sanft-garen", "thermometer", "Sanft garen"],
-      ["#/texturen", "drop", "Gele, Schäume, Perlen"],
+      ["#/wissen", "book", "Küchenwissen"],
     ].map(([href, symbol, label]) => h("a", { href }, icon(symbol), label)),
   );
   if (!recipes.length) return [header, emptyState(), more, syncBadge()];
@@ -536,6 +547,9 @@ async function recipeView(id) {
                   ),
                 { symbol: "calendar" },
               ),
+              button("In ein Menü", () => menuDialog(app, recipe), {
+                symbol: "plate",
+              }),
             ),
           h(
             "dl",
@@ -609,6 +623,7 @@ async function recipeView(id) {
                     step.title && h("h3", {}, step.title),
                     step.text && h("p", {}, step.text),
                     step.device && deviceStrip(step.device),
+                    explanation(step),
                   ),
                 ),
               )
@@ -636,6 +651,7 @@ async function recipeView(id) {
         ),
       ),
       diaryPanel(app, recipe),
+      variantsPanel(recipe, await app.recipes()),
       await boschPanel(recipe, change),
       h(
         "div",
@@ -643,12 +659,33 @@ async function recipeView(id) {
         button(
           "Kopie anlegen",
           async () => {
-            const copy = { ...asCopy(recipe, "Kopie"), diary: [] };
+            const copy = {
+              ...asCopy(recipe, "Kopie"),
+              diary: [],
+              variantOf: null,
+            };
             await app.store.save(copy);
             scheduleSync();
             app.go(`#/bearbeiten/${copy.id}`);
           },
           { symbol: "copy" },
+        ),
+        button(
+          "Variante anlegen",
+          async () => {
+            const copy = {
+              ...asCopy(recipe, "Variante"),
+              diary: [],
+              variantOf: rootOf(recipe),
+            };
+            await app.store.save(copy);
+            scheduleSync();
+            app.go(`#/bearbeiten/${copy.id}`);
+            notice(
+              "Ändere, was du ausprobieren willst. Danach kannst du beide vergleichen.",
+            );
+          },
+          { symbol: "compare" },
         ),
         button(
           "Löschen",
@@ -1103,6 +1140,13 @@ async function render({ keepScroll = false } = {}) {
     } else if (page === "einkauf") content = await shoppingView(app);
     else if (page === "woche") content = await weekView(app);
     else if (page === "vorrat") content = await pantryView(app);
+    else if (page === "menue") content = await menuView(app, id);
+    else if (page === "wissen") content = knowledgeView(app);
+    else if (page === "pannen") content = helpView(app);
+    else if (page === "techniken") content = techniqueView(app);
+    else if (page === "gar-assistent") content = assistantView(app);
+    else if (page === "vergleich")
+      content = (await compareView(app, id)) ?? missingView();
     else if (page === "sanft-garen") content = lowTemperatureView(app);
     else if (page === "texturen") content = textureView(app);
     else if (page === "kochen") {

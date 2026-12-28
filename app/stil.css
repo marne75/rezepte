@@ -1414,6 +1414,207 @@ a.knopf {
   padding-left: 1.4rem;
 }
 
+/* Menü, Küchenwissen, Erklärungen, Vergleich */
+.wissensliste {
+  display: grid;
+  gap: 0.7rem;
+}
+.wissensliste a {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 4rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--linie);
+  border-radius: 0.9rem;
+  background: var(--flaeche);
+  color: var(--text);
+  text-decoration: none;
+}
+.wissensliste a:hover {
+  border-color: var(--gruen);
+}
+.wissensliste span {
+  flex: 1;
+  min-width: 0;
+}
+.wissensliste .icon {
+  color: var(--gruen);
+}
+.wissensliste small,
+.gerichte small,
+.zeitplan small {
+  display: block;
+  color: var(--leise);
+  font-size: 0.9rem;
+}
+.gerichte li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+.gerichte a {
+  font-weight: 650;
+}
+.block > h3 {
+  margin-top: 0.4rem;
+}
+.zeitplan {
+  list-style: none;
+}
+.zeitplan li {
+  display: grid;
+  grid-template-columns: 3.6rem 1fr auto;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3rem;
+  padding: 0.35rem 0 0.35rem 0.8rem;
+  border-left: 3px solid var(--linie);
+}
+.zeitplan time {
+  font: 700 1.15rem/1.2 var(--titel);
+}
+.zeitplan .ist-start,
+.zeitplan .ist-prep {
+  border-left-color: var(--gruen);
+}
+.zeitplan .ist-eat {
+  border-left-color: var(--gruen);
+  background: var(--gruen-matt);
+  border-radius: 0 0.6rem 0.6rem 0;
+}
+.achtung > div {
+  display: grid;
+  gap: 0.6rem;
+}
+.warum,
+.eigenes-warum {
+  margin-top: 0.7rem;
+}
+.warum summary,
+.eigenes-warum summary,
+.gleich summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  color: var(--gruen);
+  font-weight: 600;
+  cursor: pointer;
+}
+.warum[open] {
+  padding: 0 1rem 0.9rem;
+  border-radius: 0.8rem;
+  background: var(--gruen-matt);
+}
+.warum p + p,
+.warum p + .thema,
+.eigenes-warum .feld {
+  margin-top: 0.6rem;
+}
+.warum .thema {
+  font: 650 1.05rem/1.3 var(--titel);
+}
+.warum p {
+  max-width: 40rem;
+}
+.warum .beleg {
+  display: block;
+  color: var(--text);
+}
+.warum .beleg,
+.hilfe .beleg {
+  white-space: normal;
+}
+.zutatenwahl {
+  max-height: none;
+}
+.raster input {
+  width: 100%;
+  min-width: 0;
+}
+.hilfen {
+  display: grid;
+  gap: 0.7rem;
+}
+.hilfe {
+  display: block;
+}
+.hilfe summary {
+  min-height: 2rem;
+  font: 650 1.15rem/1.5 var(--titel);
+  cursor: pointer;
+}
+.hilfe:not([open]) {
+  padding-block: 0.7rem;
+}
+.hilfe[open] > * + * {
+  margin-top: 0.8rem;
+}
+.ergebnis dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border-radius: 0.8rem;
+  background: var(--geraet);
+  color: var(--geraet-text);
+}
+.ergebnis dt {
+  color: var(--geraet-leise);
+}
+.ergebnis dd {
+  color: var(--anzeige);
+  font: 700 1.7rem/1.2 var(--titel);
+}
+.varianten {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  margin-top: 2rem;
+}
+.varianten .knopf {
+  color: var(--text);
+  text-decoration: none;
+}
+.vergleichstabelle table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.vergleichstabelle th,
+.vergleichstabelle td {
+  padding: 0.5rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.vergleichstabelle thead th {
+  position: sticky;
+  top: 0;
+  background: var(--gruen);
+  color: var(--auf-gruen);
+}
+.vergleichstabelle .teil {
+  padding: 1.4rem 0 0.3rem;
+  font: 650 1.25rem/1.2 var(--titel);
+}
+.vergleichstabelle .zeilenname th {
+  padding: 0.6rem 0.7rem 0;
+  border-top: 1px solid var(--linie);
+  color: var(--leise);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.vergleichstabelle td + td {
+  border-left: 1px solid var(--linie);
+}
+.gleich {
+  margin-top: 1.2rem;
+}
+
 /* Kochen: aus der Entfernung lesbar, Knöpfe mit nassen Fingern treffbar */
 .kochstart {
   margin-top: 1.1rem;

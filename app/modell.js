@@ -47,6 +47,7 @@ export function emptyRecipe(now = Date.now()) {
     ingredients: [],
     steps: [],
     diary: [],
+    variantOf: null,
     photoId: null,
     published: null,
     createdAt: now,
@@ -65,6 +66,8 @@ export const emptyStep = () => ({
   id: newId(),
   title: "",
   text: "",
+  why: "",
+  sign: "",
   device: null,
 });
 export const emptyDevice = () => ({
@@ -171,9 +174,14 @@ export function readRecipe(value) {
         id: id(item),
         title: text(item.title, 200),
         text: text(item.text, 5000),
+        // „Warum?“ und „Woran erkenne ich es?“, nur für die eigene Sammlung
+        why: text(item.why, 1000),
+        sign: text(item.sign, 1000),
         device: readDevice(item.device),
       })),
     diary: readDiary(value.diary),
+    // Rezept, von dem diese Fassung eine Variante ist
+    variantOf: isId(value.variantOf) ? value.variantOf : null,
     photoId: isId(value.photoId) ? value.photoId : null,
     published: readPublished(value.published),
     createdAt: number(value.createdAt, 0, 1e15) ?? 0,
@@ -205,6 +213,8 @@ export function tidyRecipe(recipe) {
         ...step,
         title: clean(step.title),
         text: clean(step.text),
+        why: clean(step.why ?? ""),
+        sign: clean(step.sign ?? ""),
       }))
       .filter((step) => step.title || step.text || step.device),
   };

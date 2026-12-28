@@ -1,5 +1,6 @@
 import { button, dialog, field, h, iconButton, notice } from "./dom.js";
 import { addItems, changeItem, visibleItems } from "./einkauf.js";
+import { sortedMenus } from "./menue.js";
 import { matches, newId } from "./modell.js";
 import {
   addDays,
@@ -49,7 +50,7 @@ function daySelect(selected) {
     ),
   );
 }
-const servingsInput = (value) =>
+export const servingsInput = (value) =>
   h("input", {
     type: "number",
     min: "1",
@@ -57,7 +58,7 @@ const servingsInput = (value) =>
     inputmode: "numeric",
     value: value ?? "",
   });
-const readServings = (input) => {
+export const readServings = (input) => {
   const value = Number(input.value);
   return value >= 1 && value <= 999 ? value : null;
 };
@@ -85,8 +86,8 @@ export async function planDialog(app, recipe, servings) {
   });
 }
 
-async function pickRecipe(recipes, day) {
-  return dialog(formatDay(day), (close) => {
+export async function pickRecipe(recipes, title) {
+  return dialog(title, (close) => {
     const list = h("div", { class: "rezeptwahl" });
     const show = (query) => {
       const found = recipes.filter((recipe) => matches(recipe, query));
@@ -247,6 +248,7 @@ export async function weekView(app) {
       .querySelector(`[data-woche="${weeks}"]`)
       ?.focus({ preventScroll: true });
   };
+  const menus = sortedMenus((await app.store.list("menues")).items);
   const planned = days.some((day) => mealsOn(plan, day).length);
   const mealRow = (meal) => {
     const recipe = byId.get(meal.recipeId);
@@ -331,13 +333,26 @@ export async function weekView(app) {
               ),
               recipes.length > 0 &&
                 iconButton(`Rezept für ${formatDay(day)}`, "plus", async () => {
-                  const recipe = await pickRecipe(recipes, day);
+                  const recipe = await pickRecipe(recipes, formatDay(day));
                   if (!recipe) return;
                   await addMeal(app, recipe, day, recipe.servings);
                   again();
                 }),
             ),
             meals.length > 0 && h("ul", {}, meals.map(mealRow)),
+            menus
+              .filter((menu) => menu.day === day)
+              .map((menu) =>
+                h(
+                  "p",
+                  {},
+                  h(
+                    "a",
+                    { href: `#/menue/${menu.id}` },
+                    `${menu.title || "Menü"}, Essen um ${menu.time} Uhr`,
+                  ),
+                ),
+              ),
           );
         }),
       ),

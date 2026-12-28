@@ -167,7 +167,7 @@ export function lowTemperatureView(app) {
   }
   show();
   return [
-    app.backBar(),
+    app.backBar("#/wissen", "Küchenwissen"),
     h(
       "div",
       { class: "editor sanft" },
@@ -176,6 +176,15 @@ export function lowTemperatureView(app) {
         "p",
         { class: "vorspann" },
         "Temperaturen und Zeiten fürs Wasserbad, vor allem von französischen Kochseiten. Sie liegen oft unter dem, was Behörden empfehlen. Deshalb steht an jedem Wert, wie er dazu passt.",
+      ),
+      h(
+        "p",
+        {},
+        h(
+          "a",
+          { href: "#/gar-assistent" },
+          "Lieber gleich den passenden Wert für dein Stück? Zum Gar-Assistenten",
+        ),
       ),
       h(
         "section",

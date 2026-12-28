@@ -58,14 +58,14 @@ export function createStore(db) {
           id,
           (old) => old && { ...old, baseSha: null, dirty: true },
         );
-      for (const name of ["einkauf", "wochenplan"])
+      for (const name of ["einkauf", "wochenplan", "menues"])
         await db.update(
           "werte",
           name,
           (old) => old && { ...old, sha: null, dirty: true },
         );
     },
-    // Einkaufsliste und Wochenplan: Listen, die je Eintrag abgeglichen werden.
+    // Einkaufsliste, Wochenplan und Menüs: Listen, die je Eintrag abgeglichen werden.
     async list(name = "einkauf") {
       const entry = await db.get("werte", name);
       return entry ?? { items: {}, rev: 0, dirty: false, sha: null };

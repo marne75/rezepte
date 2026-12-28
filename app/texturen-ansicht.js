@@ -183,7 +183,7 @@ export function textureView(app) {
   showChips();
   showCards();
   return [
-    app.backBar(),
+    app.backBar("#/wissen", "Küchenwissen"),
     h(
       "div",
       { class: "editor sanft" },

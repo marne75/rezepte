@@ -47,6 +47,13 @@ const paths = {
   thermometer: "M10 13.5V5.5a2 2 0 0 1 4 0v8a4 4 0 1 1-4 0zM12 10v7",
   star: "M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7L12 17l-5.1 2.7 1-5.7-4.1-4 5.7-.8z",
   warning: "M12 4.5L21 19.5H3zM12 10v4.5M12 17h.01",
+  book: "M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.1.9-1.1 1.7M12 16.5h.01",
+  flask:
+    "M10 3.5h4M10.5 3.5v6L5 18.5a1.4 1.4 0 0 0 1.2 2h11.6a1.4 1.4 0 0 0 1.2-2l-5.5-9v-6M8 14.5h8",
+  plate:
+    "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  compare: "M4 5h6.5v14H4zM13.5 5H20v14h-6.5z",
   close: "M6 6l12 12M18 6L6 18",
 };
 export function icon(name) {
@@ -142,6 +149,33 @@ export const confirmDialog = (title, message, yes, { kind = "haupt" } = {}) =>
       button(yes, () => close(true), { kind }),
     ),
   ]);
+
+// Auswahl aus wenigen Möglichkeiten, eine ist immer gewählt.
+export function chipRow(label, names, chosen, onpick, style = "chips") {
+  const box = h("div", { class: style, role: "group", "aria-label": label });
+  const mark = (name) => {
+    for (const item of box.children)
+      item.setAttribute("aria-pressed", String(item.dataset.wert === name));
+  };
+  box.append(
+    ...names.map((name) =>
+      h(
+        "button",
+        {
+          type: "button",
+          "data-wert": name,
+          onclick: () => {
+            mark(name);
+            onpick(name);
+          },
+        },
+        name,
+      ),
+    ),
+  );
+  mark(chosen);
+  return box;
+}
 
 export function field(label, control, hint) {
   return h(

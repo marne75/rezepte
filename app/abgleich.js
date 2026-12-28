@@ -3,6 +3,7 @@
 // geändert, gewinnt die neuere Fassung, die andere bleibt als Kopie.
 import { listPath, mergeItems, readItems } from "./einkauf.js";
 import { gitSha, utf8 } from "./github.js";
+import { menuPath, readMenus } from "./menue.js";
 import { newId, readRecipe } from "./modell.js";
 import { planPath, readPlan } from "./wochenplan.js";
 
@@ -131,6 +132,7 @@ async function push(store, api, repo, files, result) {
 const lists = [
   { name: "einkauf", path: listPath, read: readItems, label: "Einkaufsliste" },
   { name: "wochenplan", path: planPath, read: readPlan, label: "Wochenplan" },
+  { name: "menues", path: menuPath, read: readMenus, label: "Menüs" },
 ];
 async function syncList(store, api, repo, files, result, list) {
   const { name, path, read, label } = list;

@@ -1,6 +1,6 @@
 // Hält die App ohne Netz startklar. Rezepte liegen in der lokalen Datenbank,
 // nicht hier. VERSION setzt „npm run sammlung:version“ aus dem Dateiinhalt.
-const VERSION = "6e60c62a4340";
+const VERSION = "8076b4433c61";
 const CACHE = "rezeptwerkstatt-" + VERSION;
 const FILES = [
   "./",
@@ -40,6 +40,18 @@ const FILES = [
   "vorratsansicht.js",
   "wochenansicht.js",
   "wochenplan.js",
+  "belege.js",
+  "erklaerungen.js",
+  "erklaerungen-ansicht.js",
+  "gar-assistent.js",
+  "gar-assistent-ansicht.js",
+  "menue.js",
+  "menue-ansicht.js",
+  "pannen.js",
+  "techniken.js",
+  "vergleich.js",
+  "vergleich-ansicht.js",
+  "wissen-ansicht.js",
 ];
 
 self.addEventListener("install", (event) => {

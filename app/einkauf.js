@@ -51,6 +51,22 @@ export const addItems = (items, texts, from = "", now = Date.now()) => ({
     ]),
   ),
 });
+// Ersetzt die offenen Einträge einer Herkunft. Gekauftes bleibt abgehakt.
+export function replaceItems(items, texts, from, now = Date.now()) {
+  const next = { ...items };
+  const bought = new Set();
+  for (const [id, item] of Object.entries(items)) {
+    if (item.gone || item.from !== from) continue;
+    if (item.done) bought.add(item.text);
+    else next[id] = { ...item, gone: true, at: Math.max(now, item.at + 1) };
+  }
+  return addItems(
+    next,
+    texts.filter((text) => !bought.has(text)),
+    from,
+    now,
+  );
+}
 export const changeItem = (items, id, changes, now = Date.now()) =>
   items[id]
     ? {

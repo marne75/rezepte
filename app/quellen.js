@@ -8,6 +8,20 @@ export const citer = (sources) => (key) =>
     `Quelle ${Object.keys(sources).indexOf(key) + 1}`,
   );
 
+// Kurze Quellenangabe mit Namen, für einzelne Erklärungen.
+export const sourceLinks = (list) =>
+  h(
+    "span",
+    { class: "beleg" },
+    list.length === 1 ? "Quelle: " : "Quellen: ",
+    list.map(({ name, link }, index) => [
+      index > 0 && "; ",
+      link
+        ? h("a", { href: link, target: "_blank", rel: "noopener" }, name)
+        : name,
+    ]),
+  );
+
 export const sourcesBlock = (sources, note) =>
   h(
     "section",

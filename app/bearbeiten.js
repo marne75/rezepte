@@ -564,6 +564,34 @@ export async function editor(app, id) {
             maxlength: "5000",
           }),
           panel,
+          h(
+            "details",
+            { class: "eigenes-warum", open: Boolean(step.why || step.sign) },
+            h("summary", {}, "Warum, und woran erkenne ich es?"),
+            h(
+              "p",
+              { class: "hinweis" },
+              "Bleibt beides leer, zeigt die App ihre eigene Erklärung, wenn sie eine kennt. Bosch bekommt diese Texte nicht.",
+            ),
+            field(
+              "Warum mache ich das?",
+              area(step, "why", {
+                rows: "2",
+                maxlength: "1000",
+                placeholder:
+                  "Zum Beispiel: Agar muss kochen, sonst löst es sich nicht.",
+              }),
+            ),
+            field(
+              "Woran erkenne ich, dass es fertig ist?",
+              area(step, "sign", {
+                rows: "2",
+                maxlength: "1000",
+                placeholder:
+                  "Zum Beispiel: Ein Tropfen auf dem kalten Teller wird fest.",
+              }),
+            ),
+          ),
         );
       }),
     );
@@ -617,8 +645,12 @@ export async function editor(app, id) {
     if (current && current.rev !== startRev) {
       // Während des Bearbeitens kam eine andere Fassung an. Zählt nur, wenn
       // sich mehr als Favorit, Tagebuch oder Hochlade-Stand geändert hat.
-      const core = ({ favorite, published, diary, updatedAt, ...rest }) =>
-        JSON.stringify(rest);
+      const core = (value) => {
+        // readRecipe ergänzt Felder, die es in älteren Fassungen nicht gab.
+        const { favorite, published, diary, updatedAt, ...rest } =
+          readRecipe(value);
+        return JSON.stringify(rest);
+      };
       if (core(current.recipe) !== core(original) || draft) {
         if (
           core(current.recipe) !== core(tidy) &&

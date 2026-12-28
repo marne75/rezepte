@@ -118,4 +118,10 @@ export function commonIngredients(recipes, limit = 14) {
     .map(({ name }) => name);
 }
 
+// Steht diese Zutat im eingetragenen Vorrat?
+export const inPantry = (name, pantry) =>
+  cookable([{ title: "", ingredients: [{ amount: "", name }] }], pantry).some(
+    ({ missing }) => !missing.length,
+  );
+
 export const ingredientKey = (name) => words(core(name)).join(" ");
