@@ -1,5 +1,6 @@
 import { h, icon } from "./dom.js";
 import { formatMinutes } from "./modell.js";
+import { citer, sourcesBlock } from "./quellen.js";
 import {
   coreColumns,
   coreRows,
@@ -16,13 +17,7 @@ import {
 
 const degrees = (bath) => `${bath.join(" bis ")} °C`;
 const time = (minutes) => minutes.map(formatMinutes).join(" bis ");
-const sourceNumber = (key) => Object.keys(sources).indexOf(key) + 1;
-const cite = (key) =>
-  h(
-    "span",
-    { class: "beleg", title: sources[key].name },
-    `Quelle ${sourceNumber(key)}`,
-  );
+const cite = citer(sources);
 const badge = (level) =>
   level &&
   h(
@@ -300,33 +295,9 @@ export function lowTemperatureView(app) {
           "Alles unter 72 °C liegt unter der amtlichen Empfehlung für 2 Minuten. Hackfleisch immer durchgaren.",
         ),
       ),
-      h(
-        "section",
-        { class: "block" },
-        h("h2", {}, "Quellen"),
-        h(
-          "ol",
-          { class: "quellen" },
-          Object.values(sources).map(({ name, country, link }) =>
-            h(
-              "li",
-              {},
-              link
-                ? h(
-                    "a",
-                    { href: link, target: "_blank", rel: "noopener" },
-                    name,
-                  )
-                : name,
-              ` (${country})`,
-            ),
-          ),
-        ),
-        h(
-          "p",
-          { class: "hinweis" },
-          "Abgerufen am 28.12.2026. Die Zeiten der Kochseiten sind Richtwerte und wurden nicht im Cookit ausprobiert.",
-        ),
+      sourcesBlock(
+        sources,
+        "Abgerufen am 28.12.2026. Die Zeiten der Kochseiten sind Richtwerte und wurden nicht im Cookit ausprobiert.",
       ),
     ),
   ];

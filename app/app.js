@@ -13,6 +13,7 @@ import { importView } from "./einlesen.js";
 import { lowTemperatureView } from "./niedrigtemperatur-ansicht.js";
 import { recipeWarnings } from "./pruefung.js";
 import { diaryPanel, starText } from "./tagebuch.js";
+import { textureView } from "./texturen-ansicht.js";
 import { pantryView } from "./vorratsansicht.js";
 import { planDialog, weekView } from "./wochenansicht.js";
 import { cookView, keepAwake } from "./kochen.js";
@@ -238,6 +239,7 @@ async function homeView() {
       ["#/woche", "calendar", "Wochenplan"],
       ["#/vorrat", "pot", "Was kann ich kochen?"],
       ["#/sanft-garen", "thermometer", "Sanft garen"],
+      ["#/texturen", "drop", "Gele, Schäume, Perlen"],
     ].map(([href, symbol, label]) => h("a", { href }, icon(symbol), label)),
   );
   if (!recipes.length) return [header, emptyState(), more, syncBadge()];
@@ -1102,6 +1104,7 @@ async function render({ keepScroll = false } = {}) {
     else if (page === "woche") content = await weekView(app);
     else if (page === "vorrat") content = await pantryView(app);
     else if (page === "sanft-garen") content = lowTemperatureView(app);
+    else if (page === "texturen") content = textureView(app);
     else if (page === "kochen") {
       const entry = await app.store.get(id);
       content =
